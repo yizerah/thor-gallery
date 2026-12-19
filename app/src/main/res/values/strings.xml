@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Thor Gallery</string>
+    <string name="all_photos">All photos</string>
+    <string name="trash">Trash</string>
+    <string name="new_album_row">+ New album</string>
+    <string name="hidden_albums_row">··· Hidden albums %1$d</string>
+    <string name="name">Name</string>
+    <string name="ok">OK</string>
+    <string name="path">Path</string>
+    <string name="count">Items</string>
+    <string name="set_cover_title">Cover for %1$s</string>
+    <string name="cover_default">Default (newest photo)</string>
+    <string name="erase_photo_text">This photo will be\npermanently deleted.\n\nThis can\'t be undone.</string>
+    <string name="erase_video_text">This video will be\npermanently deleted.\n\nThis can\'t be undone.</string>
+    <string name="delete_photo">Delete photo</string>
+    <string name="delete_video">Delete video</string>
+    <string name="erase_photo">Delete photo forever</string>
+    <string name="erase_video">Delete video forever</string>
+    <string name="calculating">Calculating…</string>
+    <string name="size_unknown">Known only after saving</string>
+    <string name="save">Save</string>
+    <string name="resolution">Resolution</string>
+    <string name="original_size">%1$d × %2$d (original)</string>
+    <string name="frame_rate">Frame rate</string>
+    <string name="original_fps">%1$dfps (original)</string>
+    <string name="expected_size">"Estimated size  %1$s"</string>
+    <string name="overwrite">Overwrite original</string>
+    <string name="size_at_most">Up to about %1$s</string>
+    <string name="size_about">About %1$s</string>
+    <string name="overwritten">Original overwritten</string>
+    <string name="copy_saved">Copy saved</string>
+    <string name="save_failed">Couldn\'t save</string>
+    <string name="save_still_copy">Save a still copy</string>
+    <string name="save_copy">Save as copy</string>
+    <string name="saving">Saving…</string>
+    <string name="close">Close</string>
+    <string name="crop_rotate">Crop and rotate</string>
+    <string name="rotate_left">Rotate left</string>
+    <string name="rotate_right">Rotate right</string>
+    <string name="reset">Reset</string>
+    <string name="top_screen_only">Top screen only</string>
+    <string name="bottom_screen_only">Bottom screen only</string>
+    <string name="trim_video">Trim video</string>
+    <string name="stop">Pause</string>
+    <string name="play_selection">Play selection</string>
+    <string name="trim_status">At %1$s · Selected %2$s</string>
+    <string name="capture_warning">A capture app saves into this folder. If you rename it, a folder with the old name comes back on the next capture.</string>
+    <string name="pick_hint">Tap an item to choose</string>
+    <string name="selected_count">%1$d selected</string>
+    <string name="restore">Restore</string>
+    <string name="delete_forever">Delete forever</string>
+    <string name="share">Share</string>
+    <string name="copy">Copy</string>
+    <string name="move">Move</string>
+    <string name="delete">Delete</string>
+    <string name="end_selection">Done selecting</string>
+    <string name="select">Select</string>
+    <string name="settings">Settings</string>
+    <string name="trash_empty">The trash is empty</string>
+    <string name="no_media">No photos or videos</string>
+    <string name="details">Details</string>
+    <string name="rename">Rename</string>
+    <string name="unhide">Unhide</string>
+    <string name="hide">Hide</string>
+    <string name="cover">Cover image</string>
+    <string name="properties">Properties</string>
+    <string name="rename_failed">Couldn\'t rename</string>
+    <string name="move_to_album">Move to album</string>
+    <string name="copy_to_album">Copy to album</string>
+    <string name="new_album">New album</string>
+    <string name="create_failed">Couldn\'t create the album</string>
+    <string name="delete_empty_album_text">The empty album will be\nremoved from the list.\n\nIf the folder is empty,\nit is deleted too.</string>
+    <string name="delete_album">Delete album</string>
+    <string name="deleting_soon">Deleting soon</string>
+    <string name="open_permission">Open permission settings</string>
+    <string name="need_all_files">Allow \'All files access\' to see your photos and videos.</string>
+    <string name="need_media_management">Also allow \'Media management\' so deleting doesn\'t ask twice.</string>
+    <string name="sd_card">SD card</string>
+    <string name="top_folder">Top folder</string>
+    <string name="folder_not_allowed">Albums can\'t be created there</string>
+    <string name="hide_in_all">Leave hidden albums out of All photos</string>
+    <string name="split_dual">Split two-screen captures across the top and bottom screens</string>
+    <string name="new_album_place">New album location</string>
+    <string name="pick_folder_hint">Tap to choose a folder in the file app</string>
+    <string name="internal_storage">Internal storage</string>
+    <string name="language">Language</string>
+    <string name="language_system">System default</string>
+    <string name="back">Back</string>
+    <string name="split_view">Split across two screens</string>
+    <string name="edit">Edit</string>
+    <string name="moved_to_trash">Moved to trash</string>
+    <string name="double_speed">2× speed ▶▶</string>
+    <string name="jump_back">◀◀ %1$d s</string>
+    <string name="jump_forward">%1$d s ▶▶</string>
+    <string name="date">Date</string>
+    <string name="size">Size</string>
+    <string name="length">Length</string>
+    <string name="format">Format</string>
+    <string name="saved_by">Saved by</string>
+    <plurals name="item_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="trash_text">
+        <item quantity="one">You can restore it\nwithin 30 days.</item>
+        <item quantity="other">You can restore them\nwithin 30 days.</item>
+    </plurals>
+    <plurals name="erase_items_text">
+        <item quantity="one">%d item will be\npermanently deleted.\n\nThis can\'t be undone.</item>
+        <item quantity="other">%d items will be\npermanently deleted.\n\nThis can\'t be undone.</item>
+    </plurals>
+    <plurals name="delete_items">
+        <item quantity="one">Delete %d item</item>
+        <item quantity="other">Delete %d items</item>
+    </plurals>
+    <plurals name="erase_items">
+        <item quantity="one">Delete %d item forever</item>
+        <item quantity="other">Delete %d items forever</item>
+    </plurals>
+    <plurals name="items_moved">
+        <item quantity="one">Moved %d item</item>
+        <item quantity="other">Moved %d items</item>
+    </plurals>
+    <plurals name="items_copied">
+        <item quantity="one">Copied %d item</item>
+        <item quantity="other">Copied %d items</item>
+    </plurals>
+    <plurals name="delete_album_text">
+        <item quantity="one">%d item will be moved\nto the trash.\n\nYou can restore it\nwithin 30 days.\nOther files in the folder\nstay where they are.</item>
+        <item quantity="other">%d items will be moved\nto the trash.\n\nYou can restore them\nwithin 30 days.\nOther files in the folder\nstay where they are.</item>
+    </plurals>
+    <plurals name="days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+</resources>
