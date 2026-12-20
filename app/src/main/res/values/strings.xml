@@ -20,7 +20,7 @@
     <string name="calculating">Calculating…</string>
     <string name="size_unknown">Known only after saving</string>
     <string name="save">Save</string>
-    <string name="fps_recorded_and_average">Set %1$dfps · average %2$dfps</string>
+    <string name="fps_average_and_recorded">Average %1$dfps / set %2$dfps</string>
     <string name="resolution">Resolution</string>
     <string name="original_size">%1$d × %2$d (original)</string>
     <string name="frame_rate">Frame rate</string>

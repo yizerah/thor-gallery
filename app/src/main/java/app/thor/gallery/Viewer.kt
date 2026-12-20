@@ -669,7 +669,7 @@ private fun InfoPanel(m: Media, modifier: Modifier) {
                 val recorded = m.capture?.fps ?: 0
                 val rate = when {
                     fps <= 0 -> ""
-                    recorded > 0 -> "\n" + stringResource(R.string.fps_recorded_and_average, recorded, fps)
+                    recorded > 0 -> "\n" + stringResource(R.string.fps_average_and_recorded, fps, recorded)
                     else -> " · ${fps}fps"
                 }
                 if (w > 0 && h > 0) Field(stringResource(R.string.resolution), "$w × $h$rate")
