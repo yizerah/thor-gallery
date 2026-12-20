@@ -666,7 +666,13 @@ private fun InfoPanel(m: Media, modifier: Modifier) {
                 m.path?.let { Field(stringResource(R.string.path), it) }
                 if (m.dateMs > 0) Field(stringResource(R.string.date), formatDate(m.dateMs))
                 if (m.size > 0) Field(stringResource(R.string.size), formatSize(m.size))
-                if (w > 0 && h > 0) Field(stringResource(R.string.resolution), "$w × $h" + if (fps > 0) " · ${fps}fps" else "")
+                val recorded = m.capture?.fps ?: 0
+                val rate = when {
+                    fps <= 0 -> ""
+                    recorded > 0 -> "\n" + stringResource(R.string.fps_recorded_and_average, recorded, fps)
+                    else -> " · ${fps}fps"
+                }
+                if (w > 0 && h > 0) Field(stringResource(R.string.resolution), "$w × $h$rate")
                 if (m.isVideo && m.durationMs > 0) Field(stringResource(R.string.length), formatDuration(m.durationMs))
                 Field(stringResource(R.string.format), m.mime)
                 m.owner?.let { Field(stringResource(R.string.saved_by), appLabel(ctx, it)) }

@@ -12,7 +12,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 data class Game(val id: String, val title: String)
 
-data class Capture(val top: String?, val bottom: String?, val topGame: Game?, val bottomGame: Game?)
+/** [fps] is the rate a recording was made at, 0 when the record does not say. */
+data class Capture(val top: String?, val bottom: String?, val topGame: Game?, val bottomGame: Game?, val fps: Int = 0)
 
 object CaptureTag {
     private val PNG_IEND = byteArrayOf(0, 0, 0, 0, 'I'.code.toByte(), 'E'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte(), 0xAE.toByte(), 0x42, 0x60, 0x82.toByte())
@@ -28,7 +29,7 @@ object CaptureTag {
 
     private fun key(m: Media) = "${m.path}:${m.size}:${m.version}"
 
-    private fun store(ctx: Context) = File(ctx.cacheDir, "captures.json")
+    private fun store(ctx: Context) = File(ctx.cacheDir, "captures2.json")
 
     /** Loads what earlier launches read, once. */
     @Synchronized
@@ -73,13 +74,13 @@ object CaptureTag {
     private fun toJson(c: Capture): JSONObject {
         fun game(g: Game?) = g?.let { JSONObject().put("id", it.id).put("title", it.title) } ?: JSONObject.NULL
         return JSONObject().put("top", c.top ?: JSONObject.NULL).put("bottom", c.bottom ?: JSONObject.NULL)
-            .put("topGame", game(c.topGame)).put("bottomGame", game(c.bottomGame))
+            .put("topGame", game(c.topGame)).put("bottomGame", game(c.bottomGame)).put("fps", c.fps)
     }
 
     private fun fromJson(o: JSONObject): Capture {
         fun pkg(k: String) = if (o.isNull(k)) null else o.getString(k)
         fun game(k: String) = o.optJSONObject(k)?.let { Game(it.getString("id"), it.getString("title")) }
-        return Capture(pkg("top"), pkg("bottom"), game("topGame"), game("bottomGame"))
+        return Capture(pkg("top"), pkg("bottom"), game("topGame"), game("bottomGame"), o.optInt("fps"))
     }
 
     private fun parse(f: File): Capture? {
@@ -97,12 +98,17 @@ object CaptureTag {
         return fromJson(JSONObject(String(raw)))
     }
 
-    /** Copies [src]'s record onto [dst] when [src] has one and [dst] has none. */
-    fun carry(src: File, dst: File) {
+    /** Copies [src]'s record onto [dst] when [src] has one and [dst] has none. A [retimed] video drops the rate it was recorded at. */
+    fun carry(src: File, dst: File, retimed: Boolean) {
         when (src.extension.lowercase()) {
             "png" -> pngChunk(src)?.let { if (pngChunk(dst) == null) insertBeforeIend(dst, it) }
-            "mp4" -> mp4Box(src)?.let { if (mp4Box(dst) == null) dst.appendBytes(it) }
+            "mp4" -> mp4Box(src)?.let { if (mp4Box(dst) == null) dst.appendBytes(if (retimed) withoutRate(it) else it) }
         }
+    }
+
+    private fun withoutRate(box: ByteArray): ByteArray {
+        val json = JSONObject(String(box, 24, box.size - 24)).apply { remove("fps") }.toString().toByteArray()
+        return ByteBuffer.allocate(24 + json.size).putInt(24 + json.size).put(box, 4, 20).put(json).array()
     }
 
     private fun tail(f: File, n: Int): ByteArray = RandomAccessFile(f, "r").use { r ->

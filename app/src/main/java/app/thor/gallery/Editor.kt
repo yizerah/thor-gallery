@@ -153,12 +153,12 @@ fun Editor(m: Media, onClose: () -> Unit, onSaved: () -> Unit) {
     val moving by produceState(!m.isVideo, m.uri) { value = !m.isVideo && withContext(Dispatchers.IO) { isMoving(ctx, m) } }
     BackHandler { if (!busy) onClose() }
 
-    fun save(overwrite: Boolean, make: suspend (File) -> Boolean) = scope.launch {
+    fun save(overwrite: Boolean, retimed: Boolean, make: suspend (File) -> Boolean) = scope.launch {
         busy = true
         val made = File(ctx.cacheDir, "edit." + File(m.path!!).extension)
         val src = File(m.path)
         val written = runCatching { make(made) }.getOrDefault(false) && withContext(Dispatchers.IO) {
-            runCatching { CaptureTag.carry(src, made) }
+            runCatching { CaptureTag.carry(src, made, retimed) }
             FileOps.placeEdit(ctx, src, made, overwrite)
         } != null
         busy = false
@@ -176,7 +176,7 @@ fun Editor(m: Media, onClose: () -> Unit, onSaved: () -> Unit) {
                 Popover(at, { ask = null }) {
                     SavePanel(output, stringResource(if (moving) R.string.save_still_copy else R.string.save_copy), !moving) { overwrite, q ->
                         ask = null
-                        save(overwrite) { output.write(it, q) }
+                        save(overwrite, q.fps > 0) { output.write(it, q) }
                     }
                 }
             }
