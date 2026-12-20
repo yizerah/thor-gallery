@@ -20,7 +20,6 @@
     <string name="calculating">계산 중…</string>
     <string name="size_unknown">저장해 봐야 알 수 있어요</string>
     <string name="save">저장</string>
-    <string name="fps_recorded">설정 %1$dfps</string>
     <string name="fps_average">평균 %1$dfps</string>
     <string name="resolution">해상도</string>
     <string name="original_size">%1$d × %2$d (원본)</string>
