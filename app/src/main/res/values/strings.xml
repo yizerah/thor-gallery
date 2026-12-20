@@ -58,6 +58,7 @@
     <string name="end_selection">Done selecting</string>
     <string name="select">Select</string>
     <string name="settings">Settings</string>
+    <string name="capture_app_more">See more about dual-screen capture &amp; view with thor-capture</string>
     <string name="trash_empty">The trash is empty</string>
     <string name="no_media">No photos or videos</string>
     <string name="details">Details</string>

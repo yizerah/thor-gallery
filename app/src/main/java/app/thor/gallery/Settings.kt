@@ -28,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,18 +38,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val Dim = Color(0xFF9A9A9A)
 private const val STORAGE_DOCS = "com.android.externalstorage.documents"
+private const val CAPTURE_APP = "https://github.com/yizerah/thor-capture"
 
 /** Full-screen settings over the gallery; the new-album folder is chosen in the system folder picker. */
 @Composable
 fun SettingsScreen(prefs: AlbumPrefs, onClose: () -> Unit) {
     val ctx = LocalContext.current
+    val links = LocalUriHandler.current
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val key = FileOps.keyOfTree(uri)
@@ -62,6 +67,11 @@ fun SettingsScreen(prefs: AlbumPrefs, onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.close), tint = Color.White) }
                 Text(stringResource(R.string.settings), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(R.string.capture_app_more),
+                    Modifier.padding(start = 16.dp).clickable { runCatching { links.openUri(CAPTURE_APP) } }.padding(8.dp),
+                    color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, textDecoration = TextDecoration.Underline,
+                )
             }
             Column(Modifier.padding(horizontal = 24.dp)) {
                 Row(Modifier.fillMaxWidth().clickable { prefs.updateHideInAll(!prefs.hideInAll) }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {

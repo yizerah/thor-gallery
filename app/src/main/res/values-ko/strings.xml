@@ -58,6 +58,7 @@
     <string name="end_selection">선택 끝내기</string>
     <string name="select">선택</string>
     <string name="settings">설정</string>
+    <string name="capture_app_more">thor-capture로 두 화면 캡처·녹화·보기 더 알아보기</string>
     <string name="trash_empty">휴지통이 비어 있어요</string>
     <string name="no_media">사진이나 동영상이 없어요</string>
     <string name="details">상세 정보</string>
