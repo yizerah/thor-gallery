@@ -41,6 +41,7 @@ class DualLayout private constructor(val width: Int, val height: Int, val top: R
         private const val TOP_WIDTH = 1920
         private const val BOTTOM_WIDTH = 1240
         private const val SCREEN_HEIGHT = 1080
+        private const val SLACK = 2
         /** Sizes whose screens are not where [stacked] puts them: a screenshot with 10 px between, a recording with sides cut to 8 px. */
         private val FIXED = listOf(
             DualLayout(1920, 2170, Rect(0, 0, 1920, 1080), Rect(340, 1090, 1580, 2170)),
@@ -67,6 +68,13 @@ class DualLayout private constructor(val width: Int, val height: Int, val top: R
             val bottom = place(BOTTOM_WIDTH)
             return DualLayout(w, h, place(TOP_WIDTH), bottom)
         }
+    }
+
+    /** "top" or "bottom" when the rows [from] to [to] of the capture show that screen alone. */
+    fun screenOf(from: Float, to: Float) = when {
+        to <= top.bottom + SLACK -> "top"
+        from >= bottom.top - SLACK -> "bottom"
+        else -> null
     }
 
     /** The first frame of a two-screen video, cut into its top and bottom screens. */

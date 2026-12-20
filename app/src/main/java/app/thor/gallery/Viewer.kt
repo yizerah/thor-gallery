@@ -677,8 +677,8 @@ private fun InfoPanel(m: Media, modifier: Modifier) {
                 Field(stringResource(R.string.format), m.mime)
                 m.owner?.let { Field(stringResource(R.string.saved_by), appLabel(ctx, it)) }
                 m.capture?.let { c ->
-                    val onlyTop = "_top" in m.name
-                    val onlyBottom = "_bottom" in m.name
+                    val onlyTop = c.only == "top" || "_top" in m.name
+                    val onlyBottom = c.only == "bottom" || "_bottom" in m.name
                     if (!onlyBottom) Field(stringResource(R.string.shot_top), shotOn(ctx, c.top, c.topGame))
                     if (!onlyTop) Field(stringResource(R.string.shot_bottom), shotOn(ctx, c.bottom, c.bottomGame))
                 }

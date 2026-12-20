@@ -90,9 +90,12 @@ class MainActivity : PadActivity() {
             val (items, trashed) = withContext(Dispatchers.IO) { MediaRepo.load(this@MainActivity) to MediaRepo.loadTrash(this@MainActivity) }
             all = items
             trash = trashed
-            withContext(Dispatchers.IO) { CaptureTag.readAll(this@MainActivity, items + trashed) }
-            all = items.map(CaptureTag::attach)
-            trash = trashed.map(CaptureTag::attach)
+            val (tagged, taggedTrash) = withContext(Dispatchers.IO) {
+                CaptureTag.readAll(this@MainActivity, items + trashed)
+                items.map(CaptureTag::attach) to trashed.map(CaptureTag::attach)
+            }
+            all = tagged
+            trash = taggedTrash
         }
     }
 

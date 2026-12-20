@@ -242,9 +242,11 @@ fun GalleryScreen(
     fun movePane(code: Int) {
         val rows = paneEntries()
         val now = pane.keyOf(selected, hidden)
-        val r = rows.indexOfFirst { now in it }.coerceAtLeast(0)
-        val c = rows[r].indexOf(now).coerceAtLeast(0)
-        val next = when (code) {
+        val r = rows.indexOfFirst { now in it }
+        val c = if (r < 0) 0 else rows[r].indexOf(now)
+        val next = if (r < 0) {
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) return enterGrid() else rows[0][0]
+        } else when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> rows.getOrNull(r - 1)?.let { it[min(c, it.lastIndex)] }
             KeyEvent.KEYCODE_DPAD_DOWN -> rows.getOrNull(r + 1)?.let { it[min(c, it.lastIndex)] }
             KeyEvent.KEYCODE_DPAD_LEFT -> rows[r].getOrNull(c - 1)
@@ -290,12 +292,14 @@ fun GalleryScreen(
             in DPAD -> if (at != null) moveGrid(at, code) else if (sel != null) enterGrid() else movePane(code)
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> if (sel == null && pane.grouped) {
                 val step = if (code == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1
-                pane.tab = Group.entries[(pane.tab.ordinal + step).coerceIn(Group.entries.indices)]
-                pane.row = null
-                cursor = null
-                val keys = paneEntries().flatten()
-                if (pane.keyOf(selected, hidden) !in keys) selected = null
-                scope.launch { pane.reveal(pane.keyOf(selected, hidden), keys) }
+                Group.entries.getOrNull(pane.tab.ordinal + step)?.let { tab ->
+                    pane.tab = tab
+                    pane.row = null
+                    cursor = null
+                    val keys = paneEntries().flatten()
+                    if (pane.keyOf(selected, hidden) !in keys) selected = null
+                    scope.launch { pane.reveal(pane.keyOf(selected, hidden), keys) }
+                }
             }
             KeyEvent.KEYCODE_BUTTON_A -> {
                 val row = pane.row
@@ -341,7 +345,7 @@ fun GalleryScreen(
             AlbumPane(
                 pane, allItems, albums, hidden, apps, games, ::coverOf, trash?.size, selected, albumCols, onAlbumCols, onSelect = { pane.row = null; selected = it },
                 onNew = { pop = Pop.NewAlbum(null, Spot(it)) },
-                onMenu = if (onPick == null) ::albumMenu else null, onMenuClose = dismiss,
+                onMenu = if (onPick == null) ::albumMenu else null, onMenuClose = { (pop is Pop.AlbumMenu).also { if (it) dismiss() } },
                 onReorder = { keys ->
                     val next = ArrayDeque(keys)
                     prefs.reorder(arranged.map { if (it.key in keys) next.removeFirst() else it.key } + next)

@@ -9,17 +9,23 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.CRC32
 
 data class Game(val id: String, val title: String)
 
-/** [fps] is the rate a recording was made at, 0 when the record does not say. */
-data class Capture(val top: String?, val bottom: String?, val topGame: Game?, val bottomGame: Game?, val fps: Int = 0)
+/**
+ * [fps] is the rate a recording was made at, 0 when the record does not say. [only] is "top" or "bottom" on a copy
+ * that was cut down to that screen.
+ */
+data class Capture(val top: String?, val bottom: String?, val topGame: Game?, val bottomGame: Game?, val fps: Int = 0, val only: String? = null)
 
 object CaptureTag {
     private val PNG_IEND = byteArrayOf(0, 0, 0, 0, 'I'.code.toByte(), 'E'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte(), 0xAE.toByte(), 0x42, 0x60, 0x82.toByte())
     private val PNG_KEY = "thor.capture".toByteArray()
     private val MP4_UUID = UUID.fromString("131f3fd6-2318-473e-9483-e4e935d58c1c")
     private const val MAX_TAG = 64 * 1024
+    private const val PNG_TAIL = 4096
+    private const val SAVE_EVERY = 1000
     private val FORMATS = setOf("png", "mp4")
     /** By file version, [none] for a file without a record. */
     private val known = ConcurrentHashMap<String, Capture>()
@@ -54,7 +60,11 @@ object CaptureTag {
 
     /** Reads what [library] still lacks and keeps it for the next launch. */
     suspend fun readAll(ctx: Context, library: List<Media>) {
-        library.forEach { currentCoroutineContext().ensureActive(); read(it) }
+        library.forEachIndexed { i, m ->
+            currentCoroutineContext().ensureActive()
+            read(m)
+            if ((i + 1) % SAVE_EVERY == 0) save(ctx, library)
+        }
         save(ctx, library)
     }
 
@@ -74,42 +84,66 @@ object CaptureTag {
     private fun toJson(c: Capture): JSONObject {
         fun game(g: Game?) = g?.let { JSONObject().put("id", it.id).put("title", it.title) } ?: JSONObject.NULL
         return JSONObject().put("top", c.top ?: JSONObject.NULL).put("bottom", c.bottom ?: JSONObject.NULL)
-            .put("topGame", game(c.topGame)).put("bottomGame", game(c.bottomGame)).put("fps", c.fps)
+            .put("topGame", game(c.topGame)).put("bottomGame", game(c.bottomGame)).put("fps", c.fps).put("only", c.only ?: JSONObject.NULL)
     }
 
     private fun fromJson(o: JSONObject): Capture {
         fun pkg(k: String) = if (o.isNull(k)) null else o.getString(k)
         fun game(k: String) = o.optJSONObject(k)?.let { Game(it.getString("id"), it.getString("title")) }
-        return Capture(pkg("top"), pkg("bottom"), game("topGame"), game("bottomGame"), o.optInt("fps"))
+        return Capture(pkg("top"), pkg("bottom"), game("topGame"), game("bottomGame"), o.optInt("fps"), if (o.isNull("only")) null else o.getString("only"))
     }
 
     private fun parse(f: File): Capture? {
         val raw = when (f.extension.lowercase()) {
-            "png" -> pngChunk(f)?.let { c ->
-                var i = 8 + PNG_KEY.size + 1
-                if (c[i] != 0.toByte()) return null
-                i += 2
-                repeat(2) { while (c[i] != 0.toByte()) i++; i++ }
-                c.copyOfRange(i, c.size - 4)
-            }
+            "png" -> pngChunk(f)?.let { c -> c.copyOfRange(textStart(c) ?: return null, c.size - 4) }
             "mp4" -> mp4Box(f)?.let { it.copyOfRange(24, it.size) }
             else -> null
         } ?: return null
         return fromJson(JSONObject(String(raw)))
     }
 
-    /** Copies [src]'s record onto [dst] when [src] has one and [dst] has none. A [retimed] video drops the rate it was recorded at. */
-    fun carry(src: File, dst: File, retimed: Boolean) {
+    /**
+     * Copies [src]'s record onto [dst] when [src] has one and [dst] has none. A [retimed] video drops the rate it was
+     * recorded at, and a copy that shows one [screen] alone keeps only that screen's app and game.
+     */
+    fun carry(src: File, dst: File, retimed: Boolean, screen: String?) {
+        fun edited(json: ByteArray): ByteArray {
+            if (!retimed && screen == null) return json
+            return JSONObject(String(json)).apply {
+                if (retimed) remove("fps")
+                if (screen != null) {
+                    val gone = if (screen == "top") "bottom" else "top"
+                    put("only", screen).put(gone, JSONObject.NULL).put("${gone}Game", JSONObject.NULL)
+                }
+            }.toString().toByteArray()
+        }
         when (src.extension.lowercase()) {
-            "png" -> pngChunk(src)?.let { if (pngChunk(dst) == null) insertBeforeIend(dst, it) }
-            "mp4" -> mp4Box(src)?.let { if (mp4Box(dst) == null) dst.appendBytes(if (retimed) withoutRate(it) else it) }
+            "png" -> pngChunk(src)?.let { c ->
+                val at = textStart(c) ?: return
+                if (pngChunk(dst) == null) insertBeforeIend(dst, pngChunkOf(c.copyOfRange(4, at) + edited(c.copyOfRange(at, c.size - 4))))
+            }
+            "mp4" -> mp4Box(src)?.let { if (mp4Box(dst) == null) dst.appendBytes(mp4BoxOf(it, edited(it.copyOfRange(24, it.size)))) }
         }
     }
 
-    private fun withoutRate(box: ByteArray): ByteArray {
-        val json = JSONObject(String(box, 24, box.size - 24)).apply { remove("fps") }.toString().toByteArray()
-        return ByteBuffer.allocate(24 + json.size).putInt(24 + json.size).put(box, 4, 20).put(json).array()
+    /** Where the record's text starts in its [chunk], null when the text is compressed. */
+    private fun textStart(chunk: ByteArray): Int? {
+        var i = 8 + PNG_KEY.size + 1
+        if (chunk[i] != 0.toByte()) return null
+        i += 2
+        repeat(2) { while (chunk[i] != 0.toByte()) i++; i++ }
+        return i
     }
+
+    /** A whole chunk around [body], its type followed by its data. */
+    private fun pngChunkOf(body: ByteArray): ByteArray {
+        val crc = CRC32().apply { update(body) }.value.toInt()
+        return ByteBuffer.allocate(body.size + 8).putInt(body.size - 4).put(body).putInt(crc).array()
+    }
+
+    /** [box] with [json] in place of its own. */
+    private fun mp4BoxOf(box: ByteArray, json: ByteArray): ByteArray =
+        ByteBuffer.allocate(24 + json.size).putInt(24 + json.size).put(box, 4, 20).put(json).array()
 
     private fun tail(f: File, n: Int): ByteArray = RandomAccessFile(f, "r").use { r ->
         val len = minOf(r.length(), n.toLong()).toInt()
@@ -117,14 +151,13 @@ object CaptureTag {
     }
 
     private fun pngChunk(f: File): ByteArray? {
-        val t = tail(f, MAX_TAG)
+        val t = tail(f, PNG_TAIL)
         if (t.size < PNG_IEND.size || !t.copyOfRange(t.size - PNG_IEND.size, t.size).contentEquals(PNG_IEND)) return null
         val end = t.size - PNG_IEND.size
         var i = end - 12
         while (i >= 0) {
-            val len = ByteBuffer.wrap(t, i, 4).int
-            if (i + 12 + len == end && t[i + 4] == 'i'.code.toByte() && t[i + 5] == 'T'.code.toByte() &&
-                t[i + 6] == 'X'.code.toByte() && t[i + 7] == 't'.code.toByte() &&
+            if (t[i + 4] == 'i'.code.toByte() && t[i + 5] == 'T'.code.toByte() && t[i + 6] == 'X'.code.toByte() &&
+                t[i + 7] == 't'.code.toByte() && i + 12 + ByteBuffer.wrap(t, i, 4).int == end &&
                 t.copyOfRange(i + 8, i + 8 + PNG_KEY.size).contentEquals(PNG_KEY)
             ) return t.copyOfRange(i, end)
             i--

@@ -153,12 +153,12 @@ fun Editor(m: Media, onClose: () -> Unit, onSaved: () -> Unit) {
     val moving by produceState(!m.isVideo, m.uri) { value = !m.isVideo && withContext(Dispatchers.IO) { isMoving(ctx, m) } }
     BackHandler { if (!busy) onClose() }
 
-    fun save(overwrite: Boolean, retimed: Boolean, make: suspend (File) -> Boolean) = scope.launch {
+    fun save(overwrite: Boolean, retimed: Boolean, screen: String?, make: suspend (File) -> Boolean) = scope.launch {
         busy = true
         val made = File(ctx.cacheDir, "edit." + File(m.path!!).extension)
         val src = File(m.path)
         val written = runCatching { make(made) }.getOrDefault(false) && withContext(Dispatchers.IO) {
-            runCatching { CaptureTag.carry(src, made, retimed) }
+            runCatching { CaptureTag.carry(src, made, retimed, screen) }
             FileOps.placeEdit(ctx, src, made, overwrite)
         } != null
         busy = false
@@ -176,7 +176,7 @@ fun Editor(m: Media, onClose: () -> Unit, onSaved: () -> Unit) {
                 Popover(at, { ask = null }) {
                     SavePanel(output, stringResource(if (moving) R.string.save_still_copy else R.string.save_copy), !moving) { overwrite, q ->
                         ask = null
-                        save(overwrite, q.fps > 0) { output.write(it, q) }
+                        save(overwrite, q.fps > 0, output.screen) { output.write(it, q) }
                     }
                 }
             }
@@ -241,7 +241,9 @@ private fun PhotoEdit(m: Media, onClose: () -> Unit, onSave: (Output, IntRect) -
                     writePhoto(m, original, Rect(r.left * x, r.top * y, r.right * x, r.bottom * y), q.scale, out)
                 }
             }
-            onSave(Output((r.width * size.width / bmp.width).roundToInt(), (r.height * size.height / bmp.height).roundToInt(), 0, changed, { q ->
+            val k = size.height / bmp.height.toFloat()
+            val screen = if (t == 0) dual?.screenOf(r.top * k, r.bottom * k) else null
+            onSave(Output((r.width * size.width / bmp.width).roundToInt(), (r.height * size.height / bmp.height).roundToInt(), 0, changed, screen, { q ->
                 withContext(Dispatchers.IO) {
                     val trial = File.createTempFile("size", null, ctx.cacheDir)
                     try { if (write(trial, q)) formatSize(trial.length()) else null } finally { trial.delete() }
@@ -505,7 +507,8 @@ private fun VideoTrim(m: Media, onClose: () -> Unit, onSave: (Output, IntRect) -
             val rate = if (m.width > 0 && m.size > 0) fps else 0
             val edited = range.start > 0f || range.endInclusive < length || a != null
             player.pause(); playing = false
-            onSave(Output(a?.width() ?: m.width, a?.height() ?: m.height, rate, edited, { q ->
+            val screen = a?.let { dual?.screenOf(it.top.toFloat(), it.bottom.toFloat()) }
+            onSave(Output(a?.width() ?: m.width, a?.height() ?: m.height, rate, edited, screen, { q ->
                 when {
                     q != Quality() -> ctx.getString(R.string.size_at_most, formatSize((reducedRate(m, a, q, rate) + AUDIO_RATE) * (e - s) / 8000))
                     a == null -> withContext(Dispatchers.IO) { sampleBytes(ctx, m.uri, s, e) }?.let { ctx.getString(R.string.size_about, formatSize(it)) }

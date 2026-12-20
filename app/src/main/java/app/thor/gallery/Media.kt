@@ -63,7 +63,7 @@ object MediaRepo {
     /** Captures with the app and game on the screen they show: `_bottom` files by the bottom screen, the rest by the top. */
     private fun captured(items: List<Media>): List<Triple<String, Game?, Media>> = items.mapNotNull { m ->
         val c = m.capture ?: return@mapNotNull null
-        val bottom = "_bottom" in m.name
+        val bottom = c.only == "bottom" || "_bottom" in m.name
         val pkg = (if (bottom) c.bottom else c.top) ?: return@mapNotNull null
         Triple(pkg, if (bottom) c.bottomGame else c.topGame, m)
     }
