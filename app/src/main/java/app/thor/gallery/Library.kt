@@ -14,7 +14,7 @@ import java.io.File
 
 const val TRASH_KEY = "#trash"
 
-private val CAPTURE_FOLDERS = setOf("Pictures/Screenshots/", "Movies/ScreenRecordings/")
+private val CAPTURE_FOLDERS = setOf("Pictures/Screenshots/", "Movies/")
 
 fun isCaptureFolder(key: String) = key.removePrefix("${MediaStore.VOLUME_EXTERNAL_PRIMARY}:") in CAPTURE_FOLDERS
 
