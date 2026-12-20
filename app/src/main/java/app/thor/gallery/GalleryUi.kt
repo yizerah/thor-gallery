@@ -341,7 +341,7 @@ fun GalleryScreen(
             AlbumPane(
                 pane, allItems, albums, hidden, apps, games, ::coverOf, trash?.size, selected, albumCols, onAlbumCols, onSelect = { pane.row = null; selected = it },
                 onNew = { pop = Pop.NewAlbum(null, Spot(it)) },
-                onMenu = if (onPick == null) ::albumMenu else null,
+                onMenu = if (onPick == null) ::albumMenu else null, onMenuClose = dismiss,
                 onReorder = { keys ->
                     val next = ArrayDeque(keys)
                     prefs.reorder(arranged.map { if (it.key in keys) next.removeFirst() else it.key } + next)

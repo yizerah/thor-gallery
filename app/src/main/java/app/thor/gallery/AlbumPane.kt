@@ -139,14 +139,14 @@ fun isNewRow(entry: String) = entry == NEW
 /**
  * Album, app or game list, switched at the top when there are captures with records. [apps] and [games] are capture groups, newest first.
  * One or two columns: all photos, albums in the user's order, trash, new album, then hidden albums behind "···".
- * A horizontal swipe switches columns. On an album, holding still opens its menu and holding then dragging reorders.
+ * A horizontal swipe switches columns. On an album, holding still opens its menu; dragging on from there closes it and reorders.
  * [onMenu] gets the held tile's place. [onMenu] null (picking for another app) leaves only selection.
  */
 @Composable
 fun AlbumPane(
     state: PaneState, all: List<Media>, albums: List<Album>, hidden: List<Album>, apps: List<Album>, games: List<Album>, cover: (Album) -> Media?, trashCount: Int?, selected: String?,
     cols: Int, onCols: (Int) -> Unit, onSelect: (String?) -> Unit,
-    onNew: (IntRect) -> Unit, onMenu: ((Album, Boolean, IntRect) -> Unit)?, onReorder: (List<String>) -> Unit,
+    onNew: (IntRect) -> Unit, onMenu: ((Album, Boolean, IntRect) -> Unit)?, onMenuClose: () -> Unit, onReorder: (List<String>) -> Unit,
 ) {
     val width by animateDpAsState(150.dp * cols, tween(ZOOM_ANIM_MS), label = "albumPane")
     val grid = state.grid
@@ -161,6 +161,7 @@ fun AlbumPane(
     val albumsNow by rememberUpdatedState(albums)
     val hiddenNow by rememberUpdatedState(hidden)
     val onMenuNow by rememberUpdatedState(onMenu)
+    val onMenuCloseNow by rememberUpdatedState(onMenuClose)
     val onReorderNow by rememberUpdatedState(onReorder)
     val shown = order?.let { keys -> keys.mapNotNull { k -> albums.firstOrNull { it.key == k } } } ?: albums
 
@@ -191,6 +192,7 @@ fun AlbumPane(
                     if (album == null && hiddenAlbum == null) return@awaitEachGesture
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (album != null) { grab = down.position - hit.offset.toOffset(); pointer = down.position }
+                    menu(album ?: hiddenAlbum!!, album == null, grid.placeOf(state.origin, hit))
                     var moved = false
                     while (true) {
                         val e = awaitPointerEvent(PointerEventPass.Initial)
@@ -198,7 +200,7 @@ fun AlbumPane(
                         e.changes.forEach { it.consume() }
                         if (!c.pressed) break
                         if (album == null || (!moved && (c.position - down.position).getDistance() <= slop)) continue
-                        if (!moved) { moved = true; dragKey = key; order = albumsNow.map { it.key } }
+                        if (!moved) { moved = true; onMenuCloseNow(); dragKey = key; order = albumsNow.map { it.key } }
                         pointer = c.position
                         val list = order!!
                         val over = keyAt(c.position)?.key as? String
@@ -208,7 +210,6 @@ fun AlbumPane(
                         if (dy != 0f) scope.launch { grid.scrollBy(dy) }
                     }
                     if (moved) order?.let { if (it != albumsNow.map { a -> a.key }) onReorderNow(it) }
-                    else menu(album ?: hiddenAlbum!!, album == null, grid.placeOf(state.origin, hit))
                     order = null; dragKey = null
                 }
             },
