@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,9 +53,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -72,10 +76,20 @@ private const val NEW = "#new"
 private const val ALL = "#all"
 private const val HIDDEN = "#hidden"
 private const val HIDDEN_ITEM = "#h:"
+private const val TABS = "#tabs"
+private const val EMPTY = "#empty"
+
+enum class Group(val label: Int) { ALBUM(R.string.tab_albums), APP(R.string.tab_apps), GAME(R.string.tab_games) }
 
 /** What the pane shows and where, shared with the controller. [row] is the text row the controller is on, if any. */
-class PaneState(showHidden: Boolean) {
+class PaneState(tab: Group, showHidden: Boolean) {
     val grid = LazyGridState()
+    /** Whether any capture has a record: without one there is only the album list, and no tabs. */
+    var grouped by mutableStateOf(false)
+    private var picked by mutableStateOf(tab)
+    var tab: Group
+        get() = if (grouped) picked else Group.ALBUM
+        set(value) { picked = value }
     var showHidden by mutableStateOf(showHidden)
     var row by mutableStateOf<String?>(null)
     var origin = IntOffset.Zero
@@ -86,19 +100,30 @@ class PaneState(showHidden: Boolean) {
 
     fun placeOf(key: String) = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { grid.placeOf(origin, it) }
 
-    suspend fun reveal(key: String, keys: List<String>) = grid.reveal(keys.indexOf(key).coerceAtLeast(0))
+    suspend fun reveal(key: String, keys: List<String>) = grid.reveal(keys.indexOf(key).coerceAtLeast(0) + if (grouped && key != ALL) 1 else 0)
 
     companion object {
-        val Saver = listSaver<PaneState, Any>({ listOf(it.showHidden) }, { PaneState(it[0] as Boolean) })
+        val Saver = listSaver<PaneState, Any>({ listOf(it.picked.name, it.showHidden) }, { PaneState(Group.valueOf(it[0] as String), it[1] as Boolean) })
     }
 }
 
 @Composable
-fun rememberPaneState() = rememberSaveable(saver = PaneState.Saver) { PaneState(false) }
+fun rememberPaneState(selected: String?, grouped: Boolean) = rememberSaveable(saver = PaneState.Saver) {
+    PaneState(if (selected?.startsWith(APP_KEY) == true) Group.APP else if (selected?.startsWith(GAME_KEY) == true) Group.GAME else Group.ALBUM, false)
+}.also { it.grouped = grouped }
 
-/** The pane's entries row by row, as it lays them out in [cols] columns. */
-fun paneRows(cols: Int, albums: List<Album>, hidden: List<Album>, trash: Boolean, menus: Boolean, showHidden: Boolean): List<List<String>> {
-    val rows = (listOf(ALL) + albums.map { it.key } + listOfNotNull(TRASH_KEY.takeIf { trash })).chunked(cols)
+/** The open tab's entries row by row, as the pane lays them out in [cols] columns. */
+fun paneRows(
+    tab: Group, cols: Int, albums: List<Album>, hidden: List<Album>, apps: List<Album>, games: List<Album>,
+    trash: Boolean, menus: Boolean, showHidden: Boolean,
+): List<List<String>> {
+    val tiles = listOf(ALL) + when (tab) {
+        Group.APP -> apps.map { it.key }
+        Group.GAME -> games.map { it.key }
+        Group.ALBUM -> albums.map { it.key } + listOfNotNull(TRASH_KEY.takeIf { trash })
+    }
+    val rows = tiles.chunked(cols)
+    if (tab != Group.ALBUM) return rows
     val folded = if (hidden.isEmpty()) emptyList() else
         listOf(listOf(HIDDEN)) + if (showHidden) hidden.map { HIDDEN_ITEM + it.key }.chunked(cols) else emptyList()
     return rows + (if (menus) listOf(listOf(NEW)) else emptyList()) + folded
@@ -112,13 +137,14 @@ fun isTextRow(entry: String) = entry == NEW || entry == HIDDEN
 fun isNewRow(entry: String) = entry == NEW
 
 /**
- * The album list. One or two columns: all photos, albums in the user's order, trash, new album, then hidden albums behind "···".
+ * Album, app or game list, switched at the top when there are captures with records. [apps] and [games] are capture groups, newest first.
+ * One or two columns: all photos, albums in the user's order, trash, new album, then hidden albums behind "···".
  * A horizontal swipe switches columns. On an album, holding still opens its menu and holding then dragging reorders.
  * [onMenu] gets the held tile's place. [onMenu] null (picking for another app) leaves only selection.
  */
 @Composable
 fun AlbumPane(
-    state: PaneState, all: List<Media>, albums: List<Album>, hidden: List<Album>, cover: (Album) -> Media?, trashCount: Int?, selected: String?,
+    state: PaneState, all: List<Media>, albums: List<Album>, hidden: List<Album>, apps: List<Album>, games: List<Album>, cover: (Album) -> Media?, trashCount: Int?, selected: String?,
     cols: Int, onCols: (Int) -> Unit, onSelect: (String?) -> Unit,
     onNew: (IntRect) -> Unit, onMenu: ((Album, Boolean, IntRect) -> Unit)?, onReorder: (List<String>) -> Unit,
 ) {
@@ -189,8 +215,13 @@ fun AlbumPane(
         grid,
         contentPadding = PaddingValues(vertical = 8.dp),
     ) {
-        val entries = paneRows(cols, shown, hidden, trashCount != null, onMenu != null, state.showHidden).flatten()
-        val byKey = shown.associateBy { it.key } + hidden.associateBy { HIDDEN_ITEM + it.key }
+        if (state.grouped) item(TABS, span = { GridItemSpan(maxLineSpan) }) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 4.dp)) {
+                Group.entries.forEach { g -> Tab(stringResource(g.label), state.tab == g, Modifier.weight(1f)) { state.tab = g; state.row = null } }
+            }
+        }
+        val entries = paneRows(state.tab, cols, shown, hidden, apps, games, trashCount != null, onMenu != null, state.showHidden).flatten()
+        val byKey = (shown + apps + games).associateBy { it.key } + hidden.associateBy { HIDDEN_ITEM + it.key }
         items(entries, key = { it }, span = { GridItemSpan(if (isTextRow(it)) maxLineSpan else 1) }) { key ->
             val focused = state.row == key
             when (key) {
@@ -203,7 +234,7 @@ fun AlbumPane(
                     val album = albumKeyOf(key)
                     val lifted = key == dragKey
                     AlbumTile(
-                        a.name, a.items.size, cover(a), selected == album,
+                        a.name, a.items.size, if (state.tab == Group.ALBUM) cover(a) else a.items.first(), selected == album,
                         if (key.startsWith(HIDDEN_ITEM)) Modifier.alpha(0.6f) else Modifier.zIndex(if (lifted) 1f else 0f).graphicsLayer {
                             if (!lifted) return@graphicsLayer
                             val at = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset?.toOffset() ?: return@graphicsLayer
@@ -214,7 +245,21 @@ fun AlbumPane(
                 }
             }
         }
+        val groups = if (state.tab == Group.APP) apps else games
+        if (state.tab != Group.ALBUM && groups.isEmpty()) item(EMPTY, span = { GridItemSpan(maxLineSpan) }) {
+            Text(stringResource(if (state.tab == Group.APP) R.string.no_app_captures else R.string.no_game_captures), Modifier.padding(15.dp), color = Dim, fontSize = 13.sp)
+        }
     }
+}
+
+@Composable
+private fun Tab(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val size = with(LocalDensity.current) { dimensionResource(R.dimen.tab_text).toSp() }
+    Text(
+        text, modifier.clip(RoundedCornerShape(8.dp)).background(if (on) Color(0xFF404040) else Color.Transparent)
+            .clickable(onClick = onClick).padding(vertical = 6.dp),
+        color = if (on) Color.White else Dim, fontSize = size, textAlign = TextAlign.Center,
+    )
 }
 
 @Composable

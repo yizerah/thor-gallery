@@ -181,9 +181,11 @@ fun GalleryScreen(
     val allItems = remember(items, prefs.hidden, prefs.hideInAll) {
         if (prefs.hideInAll) items.orEmpty().filter { it.albumKey !in prefs.hidden } else items.orEmpty()
     }
+    val apps = remember(items) { MediaRepo.apps(items.orEmpty()) { appName(ctx, it) } }
+    val games = remember(items) { MediaRepo.games(items.orEmpty()) { appName(ctx, it) } }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val inTrash = selected == TRASH_KEY && trash != null
-    val album = arranged.firstOrNull { it.key == selected }
+    val album = (arranged + apps + games).firstOrNull { it.key == selected }
     val shown = when { inTrash -> trash.orEmpty(); album != null -> album.items; else -> allItems }
     val grid = remember(selected) { LazyGridState() }
     var opened by remember { mutableStateOf<Opened?>(null) }
@@ -212,7 +214,7 @@ fun GalleryScreen(
     }
     BackHandler(sel != null) { sel = null }
     val dismiss = { pop = null }
-    val pane = rememberPaneState()
+    val pane = rememberPaneState(selected, grouped = apps.isNotEmpty())
     var cursor by remember(selected) { mutableStateOf<Int?>(null) }
     var gridAt by remember { mutableStateOf(IntOffset.Zero) }
     var stroke by remember { mutableStateOf<Stroke?>(null) }
@@ -227,7 +229,7 @@ fun GalleryScreen(
     }
     fun photoMenu(i: Int, at: IntRect) { pop = Pop.PhotoMenu(shown[i], photoSpot(shown[i], at)) }
     fun albumMenu(a: Album, isHidden: Boolean, at: IntRect) { pop = Pop.AlbumMenu(a, isHidden, albumSpot(a, at)) }
-    fun paneEntries() = paneRows(albumCols, albums, hidden, trash != null, onPick == null, pane.showHidden)
+    fun paneEntries() = paneRows(pane.tab, albumCols, albums, hidden, apps, games, trash != null, onPick == null, pane.showHidden)
     fun focusCell(i: Int) {
         cursor = i
         scope.launch { grid.reveal(i) }
@@ -286,6 +288,15 @@ fun GalleryScreen(
         val focusedAlbum = (albums + hidden).firstOrNull { pane.row == null && it.key == albumKeyOf(entry) }
         when (code) {
             in DPAD -> if (at != null) moveGrid(at, code) else if (sel != null) enterGrid() else movePane(code)
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> if (sel == null && pane.grouped) {
+                val step = if (code == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1
+                pane.tab = Group.entries[(pane.tab.ordinal + step).coerceIn(Group.entries.indices)]
+                pane.row = null
+                cursor = null
+                val keys = paneEntries().flatten()
+                if (pane.keyOf(selected, hidden) !in keys) selected = null
+                scope.launch { pane.reveal(pane.keyOf(selected, hidden), keys) }
+            }
             KeyEvent.KEYCODE_BUTTON_A -> {
                 val row = pane.row
                 val chosenNow = sel
@@ -328,7 +339,7 @@ fun GalleryScreen(
     Box(Modifier.fillMaxSize().background(Bg)) {
         Row(Modifier.fillMaxSize()) {
             AlbumPane(
-                pane, allItems, albums, hidden, ::coverOf, trash?.size, selected, albumCols, onAlbumCols, onSelect = { pane.row = null; selected = it },
+                pane, allItems, albums, hidden, apps, games, ::coverOf, trash?.size, selected, albumCols, onAlbumCols, onSelect = { pane.row = null; selected = it },
                 onNew = { pop = Pop.NewAlbum(null, Spot(it)) },
                 onMenu = if (onPick == null) ::albumMenu else null,
                 onReorder = { keys ->

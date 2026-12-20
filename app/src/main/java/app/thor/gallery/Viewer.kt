@@ -670,6 +670,12 @@ private fun InfoPanel(m: Media, modifier: Modifier) {
                 if (m.isVideo && m.durationMs > 0) Field(stringResource(R.string.length), formatDuration(m.durationMs))
                 Field(stringResource(R.string.format), m.mime)
                 m.owner?.let { Field(stringResource(R.string.saved_by), appLabel(ctx, it)) }
+                m.capture?.let { c ->
+                    val onlyTop = "_top" in m.name
+                    val onlyBottom = "_bottom" in m.name
+                    if (!onlyBottom) Field(stringResource(R.string.shot_top), shotOn(ctx, c.top, c.topGame))
+                    if (!onlyTop) Field(stringResource(R.string.shot_bottom), shotOn(ctx, c.bottom, c.bottomGame))
+                }
             }
         }
     }
@@ -684,6 +690,12 @@ private fun Field(label: String, value: String) {
 }
 
 private fun appLabel(ctx: Context, pkg: String): String = appName(ctx, pkg).let { if (it == pkg) pkg else "$it ($pkg)" }
+
+private fun shotOn(ctx: Context, pkg: String?, game: Game?): String = when {
+    pkg == null -> ctx.getString(R.string.unknown)
+    game == null -> appLabel(ctx, pkg)
+    else -> "${game.title}\n${appLabel(ctx, pkg)}"
+}
 
 fun imageBounds(ctx: Context, m: Media): Pair<Int, Int> = runCatching {
     val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }

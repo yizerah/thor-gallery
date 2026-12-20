@@ -158,6 +158,7 @@ fun Editor(m: Media, onClose: () -> Unit, onSaved: () -> Unit) {
         val made = File(ctx.cacheDir, "edit." + File(m.path!!).extension)
         val src = File(m.path)
         val written = runCatching { make(made) }.getOrDefault(false) && withContext(Dispatchers.IO) {
+            runCatching { CaptureTag.carry(src, made) }
             FileOps.placeEdit(ctx, src, made, overwrite)
         } != null
         busy = false

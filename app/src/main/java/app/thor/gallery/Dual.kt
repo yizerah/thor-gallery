@@ -41,14 +41,17 @@ class DualLayout private constructor(val width: Int, val height: Int, val top: R
         private const val TOP_WIDTH = 1920
         private const val BOTTOM_WIDTH = 1240
         private const val SCREEN_HEIGHT = 1080
-        /** The system screenshot of older firmware, with 10 px between the screens. */
-        private val GAPPED = DualLayout(1920, 2170, Rect(0, 0, 1920, 1080), Rect(340, 1090, 1580, 2170))
-        private val STACKED = setOf(1920 to 2160, 1280 to 1440, 854 to 960, 852 to 960)
+        /** Sizes whose screens are not where [stacked] puts them: a screenshot with 10 px between, a recording with sides cut to 8 px. */
+        private val FIXED = listOf(
+            DualLayout(1920, 2170, Rect(0, 0, 1920, 1080), Rect(340, 1090, 1580, 2170)),
+            DualLayout(848, 960, Rect(0, 0, 848, 480), Rect(152, 480, 696, 960)),
+        )
+        private val STACKED = setOf(1920 to 2160, 1280 to 1440, 854 to 960, 853 to 960, 852 to 960)
 
         /** [m]'s layout if its size is that of a two-screen capture, else null. */
         fun of(ctx: Context, m: Media): DualLayout? {
             val (w, h) = if (m.isVideo || (m.width > 0 && m.height > 0)) m.width to m.height else imageBounds(ctx, m)
-            return if (w == GAPPED.width && h == GAPPED.height) GAPPED else if (w to h in STACKED) stacked(w, h) else null
+            return FIXED.find { it.width == w && it.height == h } ?: if (w to h in STACKED) stacked(w, h) else null
         }
 
         /** Both screens scaled by one factor to fit [w]×[h], stacked from the bottom up, each centred. */

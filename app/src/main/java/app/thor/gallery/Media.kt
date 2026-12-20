@@ -31,6 +31,7 @@ data class Media(
     val mime: String,
     val owner: String?,
     val expiresSec: Long = 0,
+    val capture: Capture? = null,
 ) {
     val isVideo get() = mime.startsWith("video/")
     val albumKey get() = "$volume:$relativePath"
@@ -59,6 +60,26 @@ object MediaRepo {
 
     fun albums(ctx: Context, items: List<Media>): List<Album> = items.groupBy { it.albumKey }.map { (key, list) -> album(ctx, key, list) }
 
+    /** Captures with the app and game on the screen they show: `_bottom` files by the bottom screen, the rest by the top. */
+    private fun captured(items: List<Media>): List<Triple<String, Game?, Media>> = items.mapNotNull { m ->
+        val c = m.capture ?: return@mapNotNull null
+        val bottom = "_bottom" in m.name
+        val pkg = (if (bottom) c.bottom else c.top) ?: return@mapNotNull null
+        Triple(pkg, if (bottom) c.bottomGame else c.topGame, m)
+    }
+
+    fun apps(items: List<Media>, appName: (String) -> String): List<Album> = captured(items)
+        .groupBy { it.first }
+        .map { (pkg, list) -> Album(APP_KEY + pkg, appName(pkg), appName(pkg), list.map { it.third }) }
+
+    fun games(items: List<Media>, appName: (String) -> String): List<Album> = captured(items)
+        .mapNotNull { (pkg, game, m) -> game?.let { Triple(pkg, it, m) } }
+        .groupBy { (pkg, game, _) -> GAME_KEY + pkg + "/" + game.id }
+        .map { (key, list) ->
+            val (pkg, game, _) = list.first()
+            Album(key, game.title, appName(pkg), list.map { it.third })
+        }
+
     fun album(ctx: Context, key: String, items: List<Media>): Album {
         val rel = key.substringAfter(':').trimEnd('/')
         val sd = if (key.substringBefore(':') != MediaStore.VOLUME_EXTERNAL_PRIMARY) ctx.getString(R.string.sd_card) + "/" else ""
@@ -70,7 +91,7 @@ object MediaRepo {
         val stored = if (uri.authority == MediaStore.AUTHORITY) uri else runCatching { MediaStore.getMediaUri(ctx, uri) }.getOrNull()
         if (stored != null) runCatching {
             val files = MediaStore.Files.getContentUri(MediaStore.getVolumeName(stored), ContentUris.parseId(stored))
-            query(ctx, files, MEDIA_ONLY).firstOrNull()?.let { return it }
+            query(ctx, files, MEDIA_ONLY).firstOrNull()?.let { CaptureTag.read(it); return CaptureTag.attach(it) }
         }
         var name = uri.lastPathSegment ?: ""
         var size = 0L
@@ -87,6 +108,7 @@ object MediaRepo {
     }
 
     private fun query(ctx: Context, uri: Uri, selection: String?, trashed: Boolean = false): List<Media> {
+        CaptureTag.restore(ctx)
         val out = ArrayList<Media>()
         val args = Bundle().apply {
             selection?.let { putString(ContentResolver.QUERY_ARG_SQL_SELECTION, it) }
@@ -94,7 +116,7 @@ object MediaRepo {
         }
         ctx.contentResolver.query(uri, projection, args, null)?.use { c ->
             val col = projection.associateWith { c.getColumnIndexOrThrow(it) }
-            while (c.moveToNext()) out += read(c, col)
+            while (c.moveToNext()) out += CaptureTag.attach(read(c, col))
         }
         return out
     }
@@ -129,6 +151,9 @@ object MediaRepo {
         )
     }
 }
+
+const val APP_KEY = "#app:"
+const val GAME_KEY = "#game:"
 
 fun appName(ctx: Context, pkg: String): String = runCatching {
     ctx.packageManager.run { getApplicationLabel(getApplicationInfo(pkg, 0)).toString() }

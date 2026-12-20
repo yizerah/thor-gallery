@@ -1,0 +1,158 @@
+package app.thor.gallery
+
+import android.content.Context
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import org.json.JSONObject
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+data class Game(val id: String, val title: String)
+
+data class Capture(val top: String?, val bottom: String?, val topGame: Game?, val bottomGame: Game?)
+
+object CaptureTag {
+    private val PNG_IEND = byteArrayOf(0, 0, 0, 0, 'I'.code.toByte(), 'E'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte(), 0xAE.toByte(), 0x42, 0x60, 0x82.toByte())
+    private val PNG_KEY = "thor.capture".toByteArray()
+    private val MP4_UUID = UUID.fromString("131f3fd6-2318-473e-9483-e4e935d58c1c")
+    private const val MAX_TAG = 64 * 1024
+    private val FORMATS = setOf("png", "mp4")
+    /** By file version, [none] for a file without a record. */
+    private val known = ConcurrentHashMap<String, Capture>()
+    private val none = Capture(null, null, null, null)
+    private var restored = false
+    @Volatile private var unsaved = false
+
+    private fun key(m: Media) = "${m.path}:${m.size}:${m.version}"
+
+    private fun store(ctx: Context) = File(ctx.cacheDir, "captures.json")
+
+    /** Loads what earlier launches read, once. */
+    @Synchronized
+    fun restore(ctx: Context) {
+        if (restored) return
+        restored = true
+        runCatching {
+            val o = JSONObject(store(ctx).readText())
+            o.keys().forEach { k -> known[k] = if (o.isNull(k)) none else fromJson(o.getJSONObject(k)) }
+        }
+    }
+
+    /** [m] with its record, if that has been read. */
+    fun attach(m: Media): Media = known[key(m)]?.takeIf { it !== none }?.let { m.copy(capture = it) } ?: m
+
+    /** Reads the record of [m] unless this version of the file has been read. */
+    fun read(m: Media) {
+        val path = m.path ?: return
+        if (path.substringAfterLast('.').lowercase() !in FORMATS || known.containsKey(key(m))) return
+        runCatching { parse(File(path)) }.onSuccess { known[key(m)] = it ?: none; unsaved = true }
+    }
+
+    /** Reads what [library] still lacks and keeps it for the next launch. */
+    suspend fun readAll(ctx: Context, library: List<Media>) {
+        library.forEach { currentCoroutineContext().ensureActive(); read(it) }
+        save(ctx, library)
+    }
+
+    @Synchronized
+    private fun save(ctx: Context, library: List<Media>) {
+        if (!unsaved) return
+        unsaved = false
+        val o = JSONObject()
+        library.forEach { m -> known[key(m)]?.let { o.put(key(m), if (it === none) JSONObject.NULL else toJson(it)) } }
+        runCatching {
+            val written = File(ctx.cacheDir, "captures.tmp")
+            written.writeText(o.toString())
+            check(written.renameTo(store(ctx)))
+        }.onFailure { unsaved = true }
+    }
+
+    private fun toJson(c: Capture): JSONObject {
+        fun game(g: Game?) = g?.let { JSONObject().put("id", it.id).put("title", it.title) } ?: JSONObject.NULL
+        return JSONObject().put("top", c.top ?: JSONObject.NULL).put("bottom", c.bottom ?: JSONObject.NULL)
+            .put("topGame", game(c.topGame)).put("bottomGame", game(c.bottomGame))
+    }
+
+    private fun fromJson(o: JSONObject): Capture {
+        fun pkg(k: String) = if (o.isNull(k)) null else o.getString(k)
+        fun game(k: String) = o.optJSONObject(k)?.let { Game(it.getString("id"), it.getString("title")) }
+        return Capture(pkg("top"), pkg("bottom"), game("topGame"), game("bottomGame"))
+    }
+
+    private fun parse(f: File): Capture? {
+        val raw = when (f.extension.lowercase()) {
+            "png" -> pngChunk(f)?.let { c ->
+                var i = 8 + PNG_KEY.size + 1
+                if (c[i] != 0.toByte()) return null
+                i += 2
+                repeat(2) { while (c[i] != 0.toByte()) i++; i++ }
+                c.copyOfRange(i, c.size - 4)
+            }
+            "mp4" -> mp4Box(f)?.let { it.copyOfRange(24, it.size) }
+            else -> null
+        } ?: return null
+        return fromJson(JSONObject(String(raw)))
+    }
+
+    /** Copies [src]'s record onto [dst] when [src] has one and [dst] has none. */
+    fun carry(src: File, dst: File) {
+        when (src.extension.lowercase()) {
+            "png" -> pngChunk(src)?.let { if (pngChunk(dst) == null) insertBeforeIend(dst, it) }
+            "mp4" -> mp4Box(src)?.let { if (mp4Box(dst) == null) dst.appendBytes(it) }
+        }
+    }
+
+    private fun tail(f: File, n: Int): ByteArray = RandomAccessFile(f, "r").use { r ->
+        val len = minOf(r.length(), n.toLong()).toInt()
+        ByteArray(len).also { r.seek(r.length() - len); r.readFully(it) }
+    }
+
+    private fun pngChunk(f: File): ByteArray? {
+        val t = tail(f, MAX_TAG)
+        if (t.size < PNG_IEND.size || !t.copyOfRange(t.size - PNG_IEND.size, t.size).contentEquals(PNG_IEND)) return null
+        val end = t.size - PNG_IEND.size
+        var i = end - 12
+        while (i >= 0) {
+            val len = ByteBuffer.wrap(t, i, 4).int
+            if (i + 12 + len == end && t[i + 4] == 'i'.code.toByte() && t[i + 5] == 'T'.code.toByte() &&
+                t[i + 6] == 'X'.code.toByte() && t[i + 7] == 't'.code.toByte() &&
+                t.copyOfRange(i + 8, i + 8 + PNG_KEY.size).contentEquals(PNG_KEY)
+            ) return t.copyOfRange(i, end)
+            i--
+        }
+        return null
+    }
+
+    private fun insertBeforeIend(f: File, chunk: ByteArray) {
+        RandomAccessFile(f, "rw").use { r ->
+            val at = r.length() - PNG_IEND.size
+            r.seek(at)
+            r.write(chunk)
+            r.write(PNG_IEND)
+        }
+    }
+
+    private fun mp4Box(f: File): ByteArray? {
+        RandomAccessFile(f, "r").use { r ->
+            var at = 0L
+            while (at + 8 <= r.length()) {
+                r.seek(at)
+                var size = r.readInt().toLong() and 0xFFFFFFFFL
+                val type = ByteArray(4).also { r.readFully(it) }
+                if (size == 1L) size = r.readLong()
+                if (size < 8 || at + size > r.length()) return null
+                if (at + size == r.length() && String(type) == "uuid" && size <= MAX_TAG) {
+                    r.seek(at + 8)
+                    val id = UUID(r.readLong(), r.readLong())
+                    if (id != MP4_UUID) return null
+                    return ByteArray(size.toInt()).also { r.seek(at); r.readFully(it) }
+                }
+                at += size
+            }
+        }
+        return null
+    }
+}

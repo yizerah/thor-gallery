@@ -98,6 +98,14 @@
     <string name="length">Length</string>
     <string name="format">Format</string>
     <string name="saved_by">Saved by</string>
+    <string name="tab_albums">Albums</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_games">Games</string>
+    <string name="no_app_captures">No captures with app records</string>
+    <string name="no_game_captures">No captures with game records</string>
+    <string name="shot_top">Captured on · top screen</string>
+    <string name="shot_bottom">Captured on · bottom screen</string>
+    <string name="unknown">Unknown</string>
     <plurals name="item_count">
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>

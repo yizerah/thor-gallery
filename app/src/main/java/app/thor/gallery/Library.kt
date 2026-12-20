@@ -14,7 +14,9 @@ import java.io.File
 
 const val TRASH_KEY = "#trash"
 
-fun isCaptureFolder(key: String) = key == "${MediaStore.VOLUME_EXTERNAL_PRIMARY}:Pictures/Screenshots/"
+private val CAPTURE_FOLDERS = setOf("Pictures/Screenshots/", "Movies/ScreenRecordings/")
+
+fun isCaptureFolder(key: String) = key.removePrefix("${MediaStore.VOLUME_EXTERNAL_PRIMARY}:") in CAPTURE_FOLDERS
 
 /** What the app keeps about albums: hidden ones, their order, albums made here (shown even when empty), chosen covers, and the settings. */
 class AlbumPrefs private constructor(private val prefs: SharedPreferences) {

@@ -98,6 +98,14 @@
     <string name="length">길이</string>
     <string name="format">형식</string>
     <string name="saved_by">저장한 앱</string>
+    <string name="tab_albums">앨범</string>
+    <string name="tab_apps">앱</string>
+    <string name="tab_games">게임</string>
+    <string name="no_app_captures">촬영 기록이 있는 캡처가 없어요</string>
+    <string name="no_game_captures">게임 기록이 있는 캡처가 없어요</string>
+    <string name="shot_top">촬영 · 위 화면</string>
+    <string name="shot_bottom">촬영 · 아래 화면</string>
+    <string name="unknown">알 수 없음</string>
     <plurals name="item_count">
         <item quantity="other">%d개</item>
     </plurals>
