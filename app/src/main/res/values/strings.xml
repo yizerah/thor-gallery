@@ -82,14 +82,14 @@
     <string name="top_folder">Top folder</string>
     <string name="folder_not_allowed">Albums can\'t be created there</string>
     <string name="hide_in_all">Leave hidden albums out of All photos</string>
-    <string name="split_dual">Split two-screen captures across the top and bottom screens</string>
+    <string name="split_dual">Dual view: split dual-screen captures across the top and bottom screens</string>
     <string name="new_album_place">New album location</string>
     <string name="pick_folder_hint">Tap to choose a folder in the file app</string>
     <string name="internal_storage">Internal storage</string>
     <string name="language">Language</string>
     <string name="language_system">System default</string>
     <string name="back">Back</string>
-    <string name="split_view">Split across two screens</string>
+    <string name="split_view">Dual view</string>
     <string name="edit">Edit</string>
     <string name="moved_to_trash">Moved to trash</string>
     <string name="double_speed">2× speed ▶▶</string>
