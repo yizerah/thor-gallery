@@ -4,7 +4,7 @@
     <string name="all_photos">All photos</string>
     <string name="trash">Trash</string>
     <string name="new_album_row">+ New album</string>
-    <string name="hidden_albums_row">··· Hidden albums %1$d</string>
+    <string name="hidden_albums_row">··· Hidden (%1$d)</string>
     <string name="name">Name</string>
     <string name="ok">OK</string>
     <string name="path">Path</string>
