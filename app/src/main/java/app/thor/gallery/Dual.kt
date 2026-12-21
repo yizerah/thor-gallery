@@ -49,9 +49,13 @@ class DualLayout private constructor(val width: Int, val height: Int, val top: R
         )
         private val STACKED = setOf(1920 to 2160, 1280 to 1440, 854 to 960, 853 to 960, 852 to 960)
 
-        /** [m]'s layout if its size is that of a two-screen capture, else null. */
+        /** [m]'s layout from the screens its record places, else from its size if that is a two-screen capture, else null. */
         fun of(ctx: Context, m: Media): DualLayout? {
             val (w, h) = if (m.isVideo || (m.width > 0 && m.height > 0)) m.width to m.height else imageBounds(ctx, m)
+            m.capture?.rects?.let { (top, bottom) ->
+                val picture = Rect(0, 0, w, h)
+                return if (picture.contains(top) && picture.contains(bottom) && top.bottom <= bottom.top) DualLayout(w, h, top, bottom) else null
+            }
             return FIXED.find { it.width == w && it.height == h } ?: if (w to h in STACKED) stacked(w, h) else null
         }
 

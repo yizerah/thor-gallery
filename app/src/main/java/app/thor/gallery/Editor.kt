@@ -153,12 +153,12 @@ fun Editor(m: Media, onClose: () -> Unit, onSaved: () -> Unit) {
     val moving by produceState(!m.isVideo, m.uri) { value = !m.isVideo && withContext(Dispatchers.IO) { isMoving(ctx, m) } }
     BackHandler { if (!busy) onClose() }
 
-    fun save(overwrite: Boolean, retimed: Boolean, screen: String?, make: suspend (File) -> Boolean) = scope.launch {
+    fun save(overwrite: Boolean, retimed: Boolean, screen: String?, whole: Boolean, make: suspend (File) -> Boolean) = scope.launch {
         busy = true
         val made = File(ctx.cacheDir, "edit." + File(m.path!!).extension)
         val src = File(m.path)
         val written = runCatching { make(made) }.getOrDefault(false) && withContext(Dispatchers.IO) {
-            runCatching { CaptureTag.carry(src, made, retimed, screen) }
+            runCatching { CaptureTag.carry(src, made, retimed, screen, whole) }
             FileOps.placeEdit(ctx, src, made, overwrite)
         } != null
         busy = false
@@ -176,7 +176,7 @@ fun Editor(m: Media, onClose: () -> Unit, onSaved: () -> Unit) {
                 Popover(at, { ask = null }) {
                     SavePanel(output, stringResource(if (moving) R.string.save_still_copy else R.string.save_copy), !moving) { overwrite, q ->
                         ask = null
-                        save(overwrite, q.fps > 0, output.screen) { output.write(it, q) }
+                        save(overwrite, q.fps > 0, output.screen, output.whole) { output.write(it, q) }
                     }
                 }
             }
@@ -213,7 +213,7 @@ private fun PhotoEdit(m: Media, onClose: () -> Unit, onSave: (Output, IntRect) -
     val source by produceState<Pair<Bitmap, IntSize>?>(null, m.uri) {
         value = withContext(Dispatchers.IO) { runCatching { decode(ctx, m.uri, PREVIEW_MAX) }.getOrNull() }
     }
-    val dual by produceState<DualLayout?>(null, m.uri) { value = withContext(Dispatchers.IO) { DualLayout.of(ctx, m) } }
+    val dual by produceState<DualLayout?>(null, m.uri, m.capture) { value = withContext(Dispatchers.IO) { DualLayout.of(ctx, m) } }
     var turns by remember { mutableStateOf(0) }
     var screen by remember { mutableStateOf<Rect?>(null) }
     val image = remember(source, turns) { source?.let { turned(it.first, turns) } }
@@ -243,7 +243,7 @@ private fun PhotoEdit(m: Media, onClose: () -> Unit, onSave: (Output, IntRect) -
             }
             val k = size.height / bmp.height.toFloat()
             val screen = if (t == 0) dual?.screenOf(r.top * k, r.bottom * k) else null
-            onSave(Output((r.width * size.width / bmp.width).roundToInt(), (r.height * size.height / bmp.height).roundToInt(), 0, changed, screen, { q ->
+            onSave(Output((r.width * size.width / bmp.width).roundToInt(), (r.height * size.height / bmp.height).roundToInt(), 0, changed, screen, !changed, { q ->
                 withContext(Dispatchers.IO) {
                     val trial = File.createTempFile("size", null, ctx.cacheDir)
                     try { if (write(trial, q)) formatSize(trial.length()) else null } finally { trial.delete() }
@@ -479,7 +479,7 @@ private fun writePhoto(m: Media, bmp: Bitmap, r: Rect, scale: Float, out: File):
 private fun VideoTrim(m: Media, onClose: () -> Unit, onSave: (Output, IntRect) -> Unit) {
     val ctx = LocalContext.current
     val player = remember(m.uri) { ExoPlayer.Builder(ctx).build().apply { setMediaItem(MediaItem.fromUri(m.uri)); prepare() } }
-    val dual by produceState<DualLayout?>(null, m.uri) { value = withContext(Dispatchers.IO) { DualLayout.of(ctx, m) } }
+    val dual by produceState<DualLayout?>(null, m.uri, m.capture) { value = withContext(Dispatchers.IO) { DualLayout.of(ctx, m) } }
     var area by remember { mutableStateOf<android.graphics.Rect?>(null) }
     DisposableEffect(player) { onDispose { player.release() } }
     val length = m.durationMs.coerceAtLeast(1).toFloat()
@@ -508,7 +508,7 @@ private fun VideoTrim(m: Media, onClose: () -> Unit, onSave: (Output, IntRect) -
             val edited = range.start > 0f || range.endInclusive < length || a != null
             player.pause(); playing = false
             val screen = a?.let { dual?.screenOf(it.top.toFloat(), it.bottom.toFloat()) }
-            onSave(Output(a?.width() ?: m.width, a?.height() ?: m.height, rate, edited, screen, { q ->
+            onSave(Output(a?.width() ?: m.width, a?.height() ?: m.height, rate, edited, screen, a == null, { q ->
                 when {
                     q != Quality() -> ctx.getString(R.string.size_at_most, formatSize((reducedRate(m, a, q, rate) + AUDIO_RATE) * (e - s) / 8000))
                     a == null -> withContext(Dispatchers.IO) { sampleBytes(ctx, m.uri, s, e) }?.let { ctx.getString(R.string.size_about, formatSize(it)) }

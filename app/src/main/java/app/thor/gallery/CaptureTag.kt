@@ -1,8 +1,12 @@
 package app.thor.gallery
 
 import android.content.Context
+import android.graphics.Rect
+import android.media.MediaMetadataRetriever
+import android.util.Size
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.RandomAccessFile
@@ -10,14 +14,18 @@ import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.CRC32
+import kotlin.math.roundToInt
 
 data class Game(val id: String, val title: String)
 
 /**
  * [fps] is the rate a recording was made at, 0 when the record does not say. [only] is "top" or "bottom" on a copy
- * that was cut down to that screen.
+ * that was cut down to that screen. [rects] are the top and bottom screen as they sit in the file's own pixels, when the record says.
  */
-data class Capture(val top: String?, val bottom: String?, val topGame: Game?, val bottomGame: Game?, val fps: Int = 0, val only: String? = null)
+data class Capture(
+    val top: String?, val bottom: String?, val topGame: Game?, val bottomGame: Game?,
+    val fps: Int = 0, val only: String? = null, val rects: Pair<Rect, Rect>? = null,
+)
 
 object CaptureTag {
     private val PNG_IEND = byteArrayOf(0, 0, 0, 0, 'I'.code.toByte(), 'E'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte(), 0xAE.toByte(), 0x42, 0x60, 0x82.toByte())
@@ -85,12 +93,31 @@ object CaptureTag {
         fun game(g: Game?) = g?.let { JSONObject().put("id", it.id).put("title", it.title) } ?: JSONObject.NULL
         return JSONObject().put("top", c.top ?: JSONObject.NULL).put("bottom", c.bottom ?: JSONObject.NULL)
             .put("topGame", game(c.topGame)).put("bottomGame", game(c.bottomGame)).put("fps", c.fps).put("only", c.only ?: JSONObject.NULL)
+            .apply { c.rects?.let { put("rects", rectsJson(it)) } }
     }
 
     private fun fromJson(o: JSONObject): Capture {
         fun pkg(k: String) = if (o.isNull(k)) null else o.getString(k)
         fun game(k: String) = o.optJSONObject(k)?.let { Game(it.getString("id"), it.getString("title")) }
-        return Capture(pkg("top"), pkg("bottom"), game("topGame"), game("bottomGame"), o.optInt("fps"), if (o.isNull("only")) null else o.getString("only"))
+        return Capture(
+            pkg("top"), pkg("bottom"), game("topGame"), game("bottomGame"), o.optInt("fps"),
+            if (o.isNull("only")) null else o.getString("only"), rectsOf(o),
+        )
+    }
+
+    private fun rectsJson(r: Pair<Rect, Rect>) = JSONArray().apply {
+        listOf(r.first, r.second).forEach { put(JSONArray().put(it.left).put(it.top).put(it.right).put(it.bottom)) }
+    }
+
+    /** The two screens' rectangles in [o], null unless it holds two with a positive size and no negative corner. */
+    private fun rectsOf(o: JSONObject): Pair<Rect, Rect>? {
+        val a = o.optJSONArray("rects")?.takeIf { it.length() == 2 } ?: return null
+        fun rect(i: Int): Rect? {
+            val v = a.optJSONArray(i)?.takeIf { it.length() == 4 } ?: return null
+            return Rect(v.optInt(0, -1), v.optInt(1, -1), v.optInt(2, -1), v.optInt(3, -1))
+                .takeIf { it.left >= 0 && it.top >= 0 && it.width() > 0 && it.height() > 0 }
+        }
+        return Pair(rect(0) ?: return null, rect(1) ?: return null)
     }
 
     private fun parse(f: File): Capture? {
@@ -104,16 +131,26 @@ object CaptureTag {
 
     /**
      * Copies [src]'s record onto [dst] when [src] has one and [dst] has none. A [retimed] video drops the rate it was
-     * recorded at, and a copy that shows one [screen] alone keeps only that screen's app and game.
+     * recorded at, and a copy that shows one [screen] alone keeps only that screen's app and game. The two screens'
+     * rectangles follow a copy that is the [whole] picture at another size, and are dropped from any other copy.
      */
-    fun carry(src: File, dst: File, retimed: Boolean, screen: String?) {
+    fun carry(src: File, dst: File, retimed: Boolean, screen: String?, whole: Boolean) {
+        val from = pixels(src)
+        val to = pixels(dst)
         fun edited(json: ByteArray): ByteArray {
-            if (!retimed && screen == null) return json
-            return JSONObject(String(json)).apply {
+            val o = JSONObject(String(json))
+            val keeps = whole && screen == null
+            val moved = o.has("rects") && !(keeps && from == to)
+            if (!retimed && screen == null && !moved) return json
+            return o.apply {
                 if (retimed) remove("fps")
                 if (screen != null) {
                     val gone = if (screen == "top") "bottom" else "top"
                     put("only", screen).put(gone, JSONObject.NULL).put("${gone}Game", JSONObject.NULL)
+                }
+                if (moved) {
+                    val r = rectsOf(this)
+                    if (keeps && r != null && from != null && to != null) put("rects", rectsJson(fitted(r, from, to))) else remove("rects")
                 }
             }.toString().toByteArray()
         }
@@ -124,6 +161,25 @@ object CaptureTag {
             }
             "mp4" -> mp4Box(src)?.let { if (mp4Box(dst) == null) dst.appendBytes(mp4BoxOf(it, edited(it.copyOfRange(24, it.size)))) }
         }
+    }
+
+    /** The size in pixels of the PNG or MP4 [f], null when it cannot be read. */
+    private fun pixels(f: File): Size? = runCatching {
+        if (f.extension.equals("png", true)) RandomAccessFile(f, "r").use { r -> r.seek(16); Size(r.readInt(), r.readInt()) }
+        else MediaMetadataRetriever().run {
+            try {
+                setDataSource(f.path)
+                Size(extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)!!.toInt(), extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)!!.toInt())
+            } finally { release() }
+        }
+    }.getOrNull()?.takeIf { it.width > 0 && it.height > 0 }
+
+    /** The screens [r] of a picture [from] one size, where they lie once it is [to] another. */
+    private fun fitted(r: Pair<Rect, Rect>, from: Size, to: Size): Pair<Rect, Rect> {
+        val x = to.width / from.width.toFloat()
+        val y = to.height / from.height.toFloat()
+        fun scaled(v: Rect) = Rect((v.left * x).roundToInt(), (v.top * y).roundToInt(), (v.right * x).roundToInt(), (v.bottom * y).roundToInt())
+        return scaled(r.first) to scaled(r.second)
     }
 
     /** Where the record's text starts in its [chunk], null when the text is compressed. */

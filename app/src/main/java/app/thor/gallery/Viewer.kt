@@ -181,7 +181,7 @@ fun Viewer(items: List<Media>, start: Int, prefs: AlbumPrefs, startInfo: Boolean
     }
     val canSplit = bottom?.available == true
     val split = prefs.splitDual && started && !editing && canSplit
-    val currentDual by produceState(false, current.uri, current.version) { value = withContext(Dispatchers.IO) { DualLayout.of(ctx, current) != null } }
+    val currentDual by produceState(false, current.uri, current.version, current.capture) { value = withContext(Dispatchers.IO) { DualLayout.of(ctx, current) != null } }
     BackHandler(!editing) { if (info) info = false else close() }
     val deletable = current.uri.authority == MediaStore.AUTHORITY && current.path != null
     val video = remember { VideoPad() }
@@ -322,7 +322,7 @@ private fun ZoomImage(m: Media, page: Int, active: Boolean, split: Boolean, bott
     val thumb by produceState(Thumbs.cached(m, 512)?.asImageBitmap(), m.uri) {
         if (value == null) value = Thumbs.get(ctx, m, 512)?.asImageBitmap()
     }
-    val dual by produceState<Checked?>(null, m.uri, m.version) { value = Checked(withContext(Dispatchers.IO) { DualLayout.of(ctx, m) }) }
+    val dual by produceState<Checked?>(null, m.uri, m.version, m.capture) { value = Checked(withContext(Dispatchers.IO) { DualLayout.of(ctx, m) }) }
     val layout = dual?.layout?.takeIf { split }
     val splitHere = layout != null
     val full by produceState<ImageBitmap?>(null, m.uri, m.version, dual, splitHere) {
@@ -432,7 +432,7 @@ private fun VideoPage(
     m: Media, page: Int, active: Boolean, split: Boolean, bottom: BottomScreen?, pad: VideoPad, onHeld: (Boolean) -> Unit, onChrome: (Boolean) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val dual by produceState<Checked?>(null, m.uri, m.version) { value = Checked(withContext(Dispatchers.IO) { DualLayout.of(ctx, m) }) }
+    val dual by produceState<Checked?>(null, m.uri, m.version, m.capture) { value = Checked(withContext(Dispatchers.IO) { DualLayout.of(ctx, m) }) }
     val layout = dual?.layout?.takeIf { split }
     val splitHere = layout != null
     val stills by produceState<Pair<Bitmap, Bitmap>?>(null, m.uri, m.version, layout) {
