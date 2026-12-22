@@ -275,7 +275,7 @@ data class Quality(val scale: Float = 1f, val fps: Int = 0)
 /**
  * What an editor is about to write: its size in pixels at full quality, its frame rate (0 for a photo), whether it differs from the source,
  * the file size to expect (null when only saving can tell) and the writing itself. [screen] is the one screen of a
- * two-screen capture it keeps, if so. [whole] is true when it keeps the whole frame, at most resized, not cropped or turned.
+ * two-screen capture it keeps, if so, or [CaptureTag.UNPLACED]. [whole] is true when it keeps the whole frame, at most resized, not cropped or turned.
  */
 class Output(
     val width: Int,

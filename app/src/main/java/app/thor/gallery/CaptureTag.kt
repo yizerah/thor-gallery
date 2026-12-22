@@ -233,12 +233,14 @@ object CaptureTag {
         return null
     }
 
+    /** The old end is overwritten last: until then [f] is a whole PNG with bytes after it. */
     private fun insertBeforeIend(f: File, chunk: ByteArray) {
         RandomAccessFile(f, "rw").use { r ->
-            val at = r.length() - PNG_IEND.size
-            r.seek(at)
-            r.write(chunk)
-            r.write(PNG_IEND)
+            val end = r.length()
+            r.seek(end)
+            r.write((chunk + PNG_IEND).copyOfRange(PNG_IEND.size, chunk.size + PNG_IEND.size))
+            r.seek(end - PNG_IEND.size)
+            r.write(chunk, 0, PNG_IEND.size)
         }
     }
 
