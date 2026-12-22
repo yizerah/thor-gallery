@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Thor Gallery</string>
+    <string name="app_name" translatable="false">Thor Gallery</string>
     <string name="all_photos">All photos</string>
     <string name="trash">Trash</string>
     <string name="new_album_row">+ New album</string>

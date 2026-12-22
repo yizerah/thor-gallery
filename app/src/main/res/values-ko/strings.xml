@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Thor 갤러리</string>
     <string name="all_photos">모든 사진</string>
     <string name="trash">휴지통</string>
     <string name="new_album_row">+ 새 앨범</string>
