@@ -408,14 +408,16 @@ private fun ZoomImage(m: Media, page: Int, active: Boolean, split: Boolean, bott
 
 private fun decodeFull(ctx: Context, uri: Uri, region: Rect? = null): ImageBitmap =
     ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { decoder, info, _ ->
-        region?.let { decoder.crop = it }
+        var crop = region
         val w = info.size.width
         val h = info.size.height
         val longest = max(w, h)
         if (longest > MAX_SIDE) {
             val f = MAX_SIDE.toFloat() / longest
             decoder.setTargetSize((w * f).roundToInt().coerceAtLeast(1), (h * f).roundToInt().coerceAtLeast(1))
+            crop = region?.run { Rect((left * f).roundToInt(), (top * f).roundToInt(), (right * f).roundToInt(), (bottom * f).roundToInt()) }
         }
+        crop?.let { decoder.crop = it }
     }.asImageBitmap()
 
 @Composable

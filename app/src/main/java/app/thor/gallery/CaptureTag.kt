@@ -38,12 +38,14 @@ object CaptureTag {
     /** By file version, [none] for a file without a record. */
     private val known = ConcurrentHashMap<String, Capture>()
     private val none = Capture(null, null, null, null)
+    /** Stands for a screen the record places wrongly; no picture contains it. */
+    private val NOWHERE = Rect(-1, -1, -1, -1)
     private var restored = false
     @Volatile private var unsaved = false
 
     private fun key(m: Media) = "${m.path}:${m.size}:${m.version}"
 
-    private fun store(ctx: Context) = File(ctx.cacheDir, "captures2.json")
+    private fun store(ctx: Context) = File(ctx.cacheDir, "captures3.json")
 
     /** Loads what earlier launches read, once. */
     @Synchronized
@@ -109,15 +111,16 @@ object CaptureTag {
         listOf(r.first, r.second).forEach { put(JSONArray().put(it.left).put(it.top).put(it.right).put(it.bottom)) }
     }
 
-    /** The two screens' rectangles in [o], null unless it holds two with a positive size and no negative corner. */
+    /** The two screens' rectangles in [o], [NOWHERE] for one that is malformed, null when [o] has none. */
     private fun rectsOf(o: JSONObject): Pair<Rect, Rect>? {
-        val a = o.optJSONArray("rects")?.takeIf { it.length() == 2 } ?: return null
-        fun rect(i: Int): Rect? {
-            val v = a.optJSONArray(i)?.takeIf { it.length() == 4 } ?: return null
-            return Rect(v.optInt(0, -1), v.optInt(1, -1), v.optInt(2, -1), v.optInt(3, -1))
-                .takeIf { it.left >= 0 && it.top >= 0 && it.width() > 0 && it.height() > 0 }
+        if (o.isNull("rects")) return null
+        val a = o.optJSONArray("rects")?.takeIf { it.length() == 2 }
+        fun rect(i: Int): Rect {
+            val v = a?.optJSONArray(i)?.takeIf { it.length() == 4 } ?: return NOWHERE
+            fun side(n: Int) = v.opt(n) as? Int ?: -1
+            return Rect(side(0), side(1), side(2), side(3)).takeIf { it.left >= 0 && it.top >= 0 && it.width() > 0 && it.height() > 0 } ?: NOWHERE
         }
-        return Pair(rect(0) ?: return null, rect(1) ?: return null)
+        return rect(0) to rect(1)
     }
 
     private fun parse(f: File): Capture? {
@@ -140,7 +143,7 @@ object CaptureTag {
         fun edited(json: ByteArray): ByteArray {
             val o = JSONObject(String(json))
             val keeps = whole && screen == null
-            val moved = o.has("rects") && !(keeps && from == to)
+            val moved = o.has("rects") && !(keeps && from != null && from == to)
             if (!retimed && screen == null && !moved) return json
             return o.apply {
                 if (retimed) remove("fps")
