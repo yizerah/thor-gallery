@@ -274,6 +274,8 @@ private class ZoomPage(
         place(x - (x - picture.translationX) * k, y - (y - picture.translationY) * k)
     }
 
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) = reset()
+
     fun reset() {
         picture.animate().cancel()
         picture.scaleX = 1f

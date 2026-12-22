@@ -188,7 +188,7 @@ fun Viewer(items: List<Media>, start: Int, prefs: AlbumPrefs, startInfo: Boolean
     val deletable = current.uri.authority == MediaStore.AUTHORITY && current.path != null
     val video = remember { VideoPad() }
     Immersive()
-    LaunchedEffect(pager.settledPage) { zoomed = false }
+    LaunchedEffect(pager.settledPage) { zoomed = false; held = false }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage + pager.currentPageOffsetFraction }.collect { bottom?.scroll(it) } }
     var height by remember { mutableIntStateOf(1) }
     var drop by remember { mutableFloatStateOf(0f) }
@@ -365,7 +365,7 @@ private fun ZoomImage(m: Media, page: Int, active: Boolean, split: Boolean, bott
     fun clamp(o: Offset, s: Float) = image?.let { covering(o, s, box, IntSize(it.width, it.height)) } ?: Offset.Zero
 
     Box(
-        Modifier.fillMaxSize().clipToBounds().onSizeChanged { box = it }
+        Modifier.fillMaxSize().clipToBounds().onSizeChanged { box = it; zoomAnim?.cancel(); scale = 1f; offset = Offset.Zero }
             .pointerInput(m.uri) {
                 detectTapGestures(onTap = { onTap() }, onDoubleTap = { p ->
                     if (scale > 1.01f) animateZoom(1f, Offset.Zero)
@@ -522,7 +522,7 @@ private fun VideoPage(
         var offset by remember(splitHere) { mutableStateOf(Offset.Zero) }
         val isZoomed by remember(splitHere) { derivedStateOf { scale > 1.01f } }
         LaunchedEffect(isZoomed) { onZoom(isZoomed) }
-        Box(Modifier.fillMaxSize().clipToBounds().pointerInput(player) {
+        Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { scale = 1f; offset = Offset.Zero }.pointerInput(player) {
             var resume = false
             videoGestures(
                 skip = { controlsShown && it.y > size.height - barZone },
