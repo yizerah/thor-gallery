@@ -35,6 +35,8 @@ object CaptureTag {
     private const val PNG_TAIL = 4096
     private const val SAVE_EVERY = 1000
     private val FORMATS = setOf("png", "mp4")
+    /** For [carry]: a cropped or turned copy whose remaining screens are not known. */
+    const val UNPLACED = "unplaced"
     /** By file version, [none] for a file without a record. */
     private val known = ConcurrentHashMap<String, Capture>()
     private val none = Capture(null, null, null, null)
@@ -134,26 +136,33 @@ object CaptureTag {
 
     /**
      * Copies [src]'s record onto [dst] when [src] has one and [dst] has none. A [retimed] video drops the rate it was
-     * recorded at, and a copy that shows one [screen] alone keeps only that screen's app and game. The two screens'
-     * rectangles follow a copy that is the [whole] picture at another size, and are dropped from any other copy.
+     * recorded at, and a copy that shows one [screen] alone keeps only that screen's app and game. When what is left of
+     * the screens is not known, [UNPLACED], both are dropped unless [src] shows a single screen. The two screens'
+     * rectangles follow a copy that is the [whole] picture at another size; any other copy gets an empty list, so its
+     * size alone never makes it a two-screen capture again.
      */
     fun carry(src: File, dst: File, retimed: Boolean, screen: String?, whole: Boolean) {
         val from = pixels(src)
         val to = pixels(dst)
         fun edited(json: ByteArray): ByteArray {
             val o = JSONObject(String(json))
-            val keeps = whole && screen == null
-            val moved = o.has("rects") && !(keeps && from != null && from == to)
-            if (!retimed && screen == null && !moved) return json
+            val moved = o.has("rects") && (from == null || from != to)
+            if (!retimed && whole && !moved) return json
+            val both = listOf("top", "bottom")
+            val single = !o.isNull("only") || both.any { "_$it" in src.name }
             return o.apply {
                 if (retimed) remove("fps")
-                if (screen != null) {
-                    val gone = if (screen == "top") "bottom" else "top"
-                    put("only", screen).put(gone, JSONObject.NULL).put("${gone}Game", JSONObject.NULL)
+                val gone = when (screen) {
+                    null -> emptyList()
+                    UNPLACED -> if (single) emptyList() else both
+                    else -> both - screen
                 }
-                if (moved) {
+                gone.forEach { put(it, JSONObject.NULL).put("${it}Game", JSONObject.NULL) }
+                if (screen in both) put("only", screen)
+                if (!whole) put("rects", JSONArray())
+                else if (moved) {
                     val r = rectsOf(this)
-                    if (keeps && r != null && from != null && to != null) put("rects", rectsJson(fitted(r, from, to))) else remove("rects")
+                    if (r != null && from != null && to != null) put("rects", rectsJson(fitted(r, from, to))) else remove("rects")
                 }
             }.toString().toByteArray()
         }

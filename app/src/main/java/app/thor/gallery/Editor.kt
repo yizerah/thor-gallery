@@ -242,7 +242,15 @@ private fun PhotoEdit(m: Media, onClose: () -> Unit, onSave: (Output, IntRect) -
                 }
             }
             val k = size.height / bmp.height.toFloat()
-            val screen = if (t == 0) dual?.screenOf(r.top * k, r.bottom * k) else null
+            // the rows the crop keeps, before turning
+            val (from, to) = when (t) {
+                1 -> bmp.width - r.right to bmp.width - r.left
+                2 -> bmp.height - r.bottom to bmp.height - r.top
+                3 -> r.left to r.right
+                else -> r.top to r.bottom
+            }
+            val d = dual
+            val screen = if (full) null else if (d == null) CaptureTag.UNPLACED else d.screenOf(from * k, to * k)
             onSave(Output((r.width * size.width / bmp.width).roundToInt(), (r.height * size.height / bmp.height).roundToInt(), 0, changed, screen, !changed, { q ->
                 withContext(Dispatchers.IO) {
                     val trial = File.createTempFile("size", null, ctx.cacheDir)
