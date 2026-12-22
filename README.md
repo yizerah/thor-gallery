@@ -6,7 +6,7 @@ The simplest landscape photo and video gallery for AYN Thor. Download the APK fr
 
 ## Dual view
 
-A dual-screen capture holds the top screen above the bottom one. Dual view shows it as it was on the device, the top half on the top screen and the bottom half on the bottom screen.
+A dual-screen capture holds the top screen above the bottom one. Dual view shows it as it was on the device, the top half on the top screen and the bottom half on the bottom screen. It also works for captures from a different dual-screen device with other screen sizes, if they were made with thor-capture 1.1.0 or later.
 > [!NOTE]
 > To take screenshots and recordings of both screens, use [thor-capture](https://github.com/yizerah/thor-capture).
 
