@@ -1,5 +1,6 @@
 package app.thor.gallery
 
+import android.os.Bundle
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -38,7 +39,10 @@ val DPAD = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.
 /** One layer's controller handling: [key] gets presses and repeats and says whether it used them, [stick] the left stick's sideways tilt. */
 private class Pad(val key: (KeyEvent) -> Boolean, val stick: ((Float) -> Unit)?)
 
-/** Hands controller input to the topmost layer; what it leaves goes on to the system's own focus and back handling. */
+/**
+ * Hands controller input to the topmost layer; what it leaves goes on to the system's own focus and back handling. Other
+ * apps' overlays stay hidden while it shows, so none can pass off its own picture as this app's buttons.
+ */
 abstract class PadActivity : ComponentActivity() {
     private val pads = mutableListOf<Pad>()
     private val down = HashSet<Int>()
@@ -48,6 +52,11 @@ abstract class PadActivity : ComponentActivity() {
     /** Whether the controller was used more recently than the touch screen. */
     var padInUse = false
         private set
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setHideOverlayWindows(true)
+    }
 
     fun isDown(code: Int) = code in down
 
