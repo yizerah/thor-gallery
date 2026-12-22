@@ -1,5 +1,6 @@
 package app.thor.gallery
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Presentation
 import android.content.Context
@@ -22,9 +23,10 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
-import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -32,6 +34,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -107,7 +111,7 @@ class BottomScreen(private val activity: Activity) {
     private var shownAt = 0L
     private var position = 0f
     private val pages = HashMap<Int, BottomPage>()
-    private val views = HashMap<Int, View>()
+    private val views = HashMap<Int, ZoomPage>()
     private val dismiss = Runnable { if (!inView()) { shown?.dismiss(); shown = null; stage = null } }
 
     fun put(page: Int, content: BottomPage) {
@@ -156,6 +160,7 @@ class BottomScreen(private val activity: Activity) {
         for ((page, content) in pages) {
             val v = views.getOrPut(page) { pageView(s.context, content).also { s.addView(it) } }
             v.translationX = (page - position) * s.width
+            if (abs(page - position) >= 1f) v.reset()
         }
     }
 
@@ -178,14 +183,75 @@ class BottomScreen(private val activity: Activity) {
         return s
     }
 
-    private fun pageView(ctx: Context, content: BottomPage) = FrameLayout(ctx).apply {
+    private fun pageView(ctx: Context, content: BottomPage) = ZoomPage(ctx, content.still.width, content.still.height).apply {
         setBackgroundColor(android.graphics.Color.BLACK)
-        addView(ImageView(ctx).apply { setImageBitmap(content.still); scaleType = ImageView.ScaleType.FIT_CENTER })
-        content.renderer?.let { addView(regionView(ctx, it, it.layout.bottom)) }
+        picture.addView(ImageView(ctx).apply { setImageBitmap(content.still); scaleType = ImageView.ScaleType.FIT_CENTER })
+        content.renderer?.let { picture.addView(regionView(ctx, it, it.layout.bottom)) }
     }
 
     private companion object {
         const val SETTLE_MS = 1500L
+    }
+}
+
+/** Shows [picture], whose content is [w]×[h] fitted to the screen, and zooms it by pinch or double tap and moves it by dragging. */
+private class ZoomPage(ctx: Context, private val w: Int, private val h: Int) : FrameLayout(ctx) {
+    val picture = FrameLayout(ctx).also { addView(it) }
+    private var span = 0f
+    private val touch = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent) = true
+
+        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+            picture.animate().cancel()
+            place(picture.translationX - dx, picture.translationY - dy)
+            return true
+        }
+
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            val s = if (picture.scaleX > 1.01f) 1f else DOUBLE_TAP_ZOOM
+            picture.animate().setDuration(ZOOM_ANIM_MS.toLong()).scaleX(s).scaleY(s)
+                .translationX(clamp((e.x - width / 2f) * (1 - s), roomX(s))).translationY(clamp((e.y - height / 2f) * (1 - s), roomY(s)))
+            return true
+        }
+    })
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val now = if (e.pointerCount > 1 && e.actionMasked == MotionEvent.ACTION_MOVE) hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0)) else 0f
+        if (span > 0f && now > 0f) zoom(now / span, (e.getX(0) + e.getX(1)) / 2, (e.getY(0) + e.getY(1)) / 2)
+        span = now
+        touch.onTouchEvent(e)
+        return true
+    }
+
+    /** Scales the picture by [by] around the screen point [atX], [atY]. */
+    private fun zoom(by: Float, atX: Float, atY: Float) {
+        picture.animate().cancel()
+        val s = (picture.scaleX * by).coerceIn(1f, MAX_ZOOM)
+        val k = s / picture.scaleX
+        val x = atX - width / 2f
+        val y = atY - height / 2f
+        picture.scaleX = s
+        picture.scaleY = s
+        place(x - (x - picture.translationX) * k, y - (y - picture.translationY) * k)
+    }
+
+    fun reset() {
+        picture.animate().cancel()
+        picture.scaleX = 1f
+        picture.scaleY = 1f
+        place(0f, 0f)
+    }
+
+    private fun fit() = min(width.toFloat() / w, height.toFloat() / h)
+    private fun roomX(s: Float) = max(0f, (w * fit() * s - width) / 2)
+    private fun roomY(s: Float) = max(0f, (h * fit() * s - height) / 2)
+    private fun clamp(v: Float, room: Float) = v.coerceIn(-room, room)
+
+    /** Moves the picture, keeping it over the screen on any axis where it is larger than the screen. */
+    private fun place(x: Float, y: Float) {
+        picture.translationX = clamp(x, roomX(picture.scaleX))
+        picture.translationY = clamp(y, roomY(picture.scaleY))
     }
 }
 

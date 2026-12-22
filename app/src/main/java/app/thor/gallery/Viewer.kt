@@ -132,8 +132,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val MAX_SIDE = 4096
-private const val MAX_ZOOM = 8f
-private const val DOUBLE_TAP_ZOOM = 2.5f
+const val MAX_ZOOM = 8f
+const val DOUBLE_TAP_ZOOM = 2.5f
 private const val CLOSE_AT = 0.2f
 private const val CLOSE_SPEED = 2000f
 private const val DROP_SHRINK = 0.25f
