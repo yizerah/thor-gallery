@@ -202,6 +202,10 @@ fun Viewer(items: List<Media>, start: Int, prefs: AlbumPrefs, startInfo: Boolean
             if (dismiss) close()
         }
     }
+    SideEffect {
+        bottom?.onDrag = { drop = max(0f, drop + it * height) }
+        bottom?.onLetGo = { settle(it * height) }
+    }
 
     OnPad(stick = { video.stick = it }) { e ->
         val code = e.keyCode

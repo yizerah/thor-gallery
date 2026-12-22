@@ -27,9 +27,12 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
@@ -112,6 +115,9 @@ class BottomScreen(private val activity: Activity) {
     private var position = 0f
     private val pages = HashMap<Int, BottomPage>()
     private val views = HashMap<Int, ZoomPage>()
+    /** Told how far a page is dragged down, and how fast it is let go, both in heights of the screen. */
+    var onDrag: (Float) -> Unit = {}
+    var onLetGo: (Float) -> Unit = {}
     private val dismiss = Runnable { if (!inView()) { shown?.dismiss(); shown = null; stage = null } }
 
     fun put(page: Int, content: BottomPage) {
@@ -183,7 +189,7 @@ class BottomScreen(private val activity: Activity) {
         return s
     }
 
-    private fun pageView(ctx: Context, content: BottomPage) = ZoomPage(ctx, content.still.width, content.still.height).apply {
+    private fun pageView(ctx: Context, content: BottomPage) = ZoomPage(ctx, content.still.width, content.still.height, { onDrag(it) }, { onLetGo(it) }).apply {
         setBackgroundColor(android.graphics.Color.BLACK)
         picture.addView(ImageView(ctx).apply { setImageBitmap(content.still); scaleType = ImageView.ScaleType.FIT_CENTER })
         content.renderer?.let { picture.addView(regionView(ctx, it, it.layout.bottom)) }
@@ -194,10 +200,21 @@ class BottomScreen(private val activity: Activity) {
     }
 }
 
-/** Shows [picture], whose content is [w]×[h] fitted to the screen, and zooms it by pinch or double tap and moves it by dragging. */
-private class ZoomPage(ctx: Context, private val w: Int, private val h: Int) : FrameLayout(ctx) {
+/**
+ * Shows [picture], whose content is [w]×[h] fitted to the screen, and zooms it by pinch or double tap and moves it by dragging.
+ * One finger dragged downward (clearly more down than sideways) while it is not zoomed goes to [onDrag] and [onLetGo] instead.
+ */
+private class ZoomPage(
+    ctx: Context, private val w: Int, private val h: Int, private val onDrag: (Float) -> Unit, private val onLetGo: (Float) -> Unit,
+) : FrameLayout(ctx) {
     val picture = FrameLayout(ctx).also { addView(it) }
     private var span = 0f
+    private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    private val speed = VelocityTracker()
+    private var from = Offset.Zero
+    private var last = Offset.Zero
+    /** Whether the finger is dragging the page down, null until it has moved enough to tell. */
+    private var dropping: Boolean? = null
     private val touch = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
 
@@ -213,7 +230,7 @@ private class ZoomPage(ctx: Context, private val w: Int, private val h: Int) : F
                 .translationX(clamp((e.x - width / 2f) * (1 - s), roomX(s))).translationY(clamp((e.y - height / 2f) * (1 - s), roomY(s)))
             return true
         }
-    })
+    }).apply { setIsLongpressEnabled(false) }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -221,7 +238,28 @@ private class ZoomPage(ctx: Context, private val w: Int, private val h: Int) : F
         if (span > 0f && now > 0f) zoom(now / span, (e.getX(0) + e.getX(1)) / 2, (e.getY(0) + e.getY(1)) / 2)
         span = now
         touch.onTouchEvent(e)
+        dragDown(e)
         return true
+    }
+
+    /** Works in the display's coordinates, as this view moves along with the finger. */
+    private fun dragDown(e: MotionEvent) {
+        val at = Offset(e.rawX, e.rawY)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            from = at
+            dropping = null
+            speed.resetTracking()
+        }
+        speed.addPosition(e.eventTime, at)
+        if (e.actionMasked == MotionEvent.ACTION_MOVE && e.pointerCount == 1) {
+            val moved = at - from
+            if (dropping == null && moved.getDistance() >= slop) dropping = picture.scaleX <= 1.01f && moved.y >= abs(moved.x) * 2
+            if (dropping == true) onDrag((at.y - last.y) / height)
+        } else if (e.actionMasked != MotionEvent.ACTION_DOWN) {
+            if (dropping == true) onLetGo(if (e.actionMasked == MotionEvent.ACTION_UP) speed.calculateVelocity().y / height else 0f)
+            dropping = false
+        }
+        last = at
     }
 
     /** Scales the picture by [by] around the screen point [atX], [atY]. */
