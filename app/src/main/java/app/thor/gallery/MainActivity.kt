@@ -47,7 +47,7 @@ class MainActivity : PadActivity() {
         super.onCreate(savedInstanceState)
         val picking = intent.action == Intent.ACTION_GET_CONTENT || intent.action == Intent.ACTION_PICK
         val wanted = if (!picking) emptyList() else
-            (intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList() ?: listOfNotNull(intent.resolveType(contentResolver)))
+            (intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.filterNotNull() ?: listOfNotNull(intent.resolveType(contentResolver)))
                 .map { if (it.startsWith("vnd.android.cursor.")) it.substringAfter('/') + "/*" else it }
         rows = prefs.getInt("rows", 3).coerceIn(MIN_ROWS, MAX_ROWS)
         albumCols = prefs.getInt("albumCols", 1).coerceIn(1, 2)
