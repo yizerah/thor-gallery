@@ -74,9 +74,8 @@ class AlbumPrefs private constructor(private val prefs: SharedPreferences) {
 
 /** File work done with all-files access; MediaProvider follows these changes through the storage it serves. */
 object FileOps {
-    /** Ends the name of the file that says where the original beside it belongs. */
-    private const val PATH = ".path"
-    private var restored = false
+    /** Ends the name of the file that says when the original beside it was last changed and where it belongs. */
+    private const val PLACE = ".place"
 
     fun albumKey(volume: String, rel: String) = "$volume:$rel"
 
@@ -150,41 +149,46 @@ object FileOps {
     }
 
     /** Writes [from] over [dst] in place, which keeps its MediaStore row. The original waits in [unfinished] until that is done. */
+    @Synchronized
     private fun replace(ctx: Context, dst: File, from: File): Boolean {
         restore(ctx)
+        if (unfinished(ctx).listFiles().orEmpty().any { it.name.endsWith(PLACE) && it.readText().substringAfter(' ') == dst.path }) return false
         val original = runCatching { File.createTempFile("original", null, unfinished(ctx)) }.getOrNull() ?: return false
-        val path = File(original.path + PATH)
-        fun forget() { path.delete(); original.delete() }
-        val kept = copy(dst, original) && runCatching { path.outputStream().use { it.write(dst.path.toByteArray()); it.fd.sync() } }.isSuccess
-        if (!kept) { forget(); return false }
-        original.setLastModified(dst.lastModified())
+        if (!copy(dst, original) || !write("${dst.lastModified()} ${dst.path}", File(original.path + PLACE))) { forget(original); return false }
         val ok = copy(from, dst)
-        if (ok || copy(original, dst)) forget()
+        if (ok || copy(original, dst)) forget(original)
         return ok
     }
 
-    /** Puts back the originals of overwrites that never finished; runs once, before this process starts any of its own. */
+    /** Puts back the originals of overwrites that never finished. One on storage that is not there now waits for it. */
     @Synchronized
     fun restore(ctx: Context) {
-        if (restored || !Environment.isExternalStorageManager()) return
-        restored = true
-        val (paths, rest) = unfinished(ctx).listFiles().orEmpty().partition { it.name.endsWith(PATH) }
-        (rest - paths.map { File(it.path.removeSuffix(PATH)) }.toSet()).forEach { it.delete() }
-        for (path in paths) {
-            val original = File(path.path.removeSuffix(PATH))
-            val dst = File(path.readText())
-            // empty when it stopped before touching the file
-            if (dst.path.isNotEmpty()) {
-                if (dst.parentFile?.exists() != true || !copy(original, dst)) continue
-                dst.setLastModified(original.lastModified())
+        if (!Environment.isExternalStorageManager()) return
+        for (original in unfinished(ctx).listFiles().orEmpty().filterNot { it.name.endsWith(PLACE) }) {
+            val place = File(original.path + PLACE).takeIf { it.exists() }?.readText().orEmpty()
+            if (place.isNotEmpty()) {
+                val dst = File(place.substringAfter(' '))
+                if (Environment.getExternalStorageState(dst) != Environment.MEDIA_MOUNTED) continue
+                dst.parentFile?.mkdirs()
+                if (!copy(original, dst)) continue
+                dst.setLastModified(place.substringBefore(' ').toLong())
                 scan(ctx, listOf(dst.path))
             }
-            path.delete()
-            original.delete()
+            forget(original)
         }
     }
 
+    /** Emptied before it is deleted: a power cut can bring back a deleted file, and an empty place restores nothing. */
+    private fun forget(original: File) {
+        val place = File(original.path + PLACE)
+        if (place.exists()) write("", place)
+        original.delete()
+        place.delete()
+    }
+
     private fun unfinished(ctx: Context) = File(ctx.noBackupFilesDir, "unfinished").apply { mkdirs() }
+
+    private fun write(text: String, to: File) = runCatching { to.outputStream().use { it.write(text.toByteArray()); it.fd.sync() } }.isSuccess
 
     private fun copy(from: File, to: File) = runCatching { from.inputStream().use { i -> to.outputStream().use { o -> i.copyTo(o); o.fd.sync() } } }.isSuccess
 
