@@ -363,7 +363,8 @@ private fun ZoomImage(m: Media, page: Int, active: Boolean, split: Boolean, bott
         scale = 1f
         offset = Offset.Zero
     }
-    LaunchedEffect(active, splitHere) { reset() }
+    LaunchedEffect(active) { if (!active) reset() }
+    LaunchedEffect(splitHere) { reset() }
     val isZoomed = scale > 1.01f
     LaunchedEffect(isZoomed, active) { if (active) onZoom(isZoomed) }
 
