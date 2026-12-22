@@ -168,7 +168,7 @@ fun Viewer(items: List<Media>, start: Int, prefs: AlbumPrefs, startInfo: Boolean
     fun close() = onCloseNow(shown[pager.currentPage.coerceIn(shown.indices)].uri)
     fun removed(m: Media) {
         if (shown.size == 1) close()
-        else { zoomed = false; shown = shown - m }
+        else { zoomed = false; held = false; shown = shown - m }
     }
     val bottom = remember { (ctx as? Activity)?.let(::BottomScreen) }
     var started by remember { mutableStateOf(true) }
@@ -358,14 +358,19 @@ private fun ZoomImage(m: Media, page: Int, active: Boolean, split: Boolean, bott
             }
         }
     }
-    LaunchedEffect(active) { if (!active) { scale = 1f; offset = Offset.Zero } }
+    fun reset() {
+        zoomAnim?.cancel()
+        scale = 1f
+        offset = Offset.Zero
+    }
+    LaunchedEffect(active, splitHere) { reset() }
     val isZoomed = scale > 1.01f
     LaunchedEffect(isZoomed, active) { if (active) onZoom(isZoomed) }
 
     fun clamp(o: Offset, s: Float) = image?.let { covering(o, s, box, IntSize(it.width, it.height)) } ?: Offset.Zero
 
     Box(
-        Modifier.fillMaxSize().clipToBounds().onSizeChanged { box = it; zoomAnim?.cancel(); scale = 1f; offset = Offset.Zero }
+        Modifier.fillMaxSize().clipToBounds().onSizeChanged { if (it.width != box.width) reset(); box = it }
             .pointerInput(m.uri) {
                 detectTapGestures(onTap = { onTap() }, onDoubleTap = { p ->
                     if (scale > 1.01f) animateZoom(1f, Offset.Zero)
@@ -522,7 +527,11 @@ private fun VideoPage(
         var offset by remember(splitHere) { mutableStateOf(Offset.Zero) }
         val isZoomed by remember(splitHere) { derivedStateOf { scale > 1.01f } }
         LaunchedEffect(isZoomed) { onZoom(isZoomed) }
-        Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { scale = 1f; offset = Offset.Zero }.pointerInput(player) {
+        var width by remember { mutableIntStateOf(0) }
+        Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged {
+            if (it.width != width) { scale = 1f; offset = Offset.Zero }
+            width = it.width
+        }.pointerInput(player) {
             var resume = false
             videoGestures(
                 skip = { controlsShown && it.y > size.height - barZone },
