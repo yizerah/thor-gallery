@@ -250,7 +250,7 @@ private class ZoomPage(
             dropping = null
             speed.resetTracking()
         }
-        speed.addPosition(e.eventTime, at)
+        if (e.actionMasked != MotionEvent.ACTION_UP) speed.addPosition(e.eventTime, at)
         if (e.actionMasked == MotionEvent.ACTION_MOVE && e.pointerCount == 1) {
             val moved = at - from
             if (dropping == null && moved.getDistance() >= slop) dropping = picture.scaleX <= 1.01f && moved.y >= abs(moved.x) * 2
