@@ -63,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -86,6 +87,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -232,7 +234,7 @@ fun Viewer(items: List<Media>, start: Int, prefs: AlbumPrefs, startInfo: Boolean
         ) { page ->
             val m = shown[page]
             val active = page == pager.settledPage && !editing
-            if (m.isVideo) VideoPage(m, page, active, split, bottom, video, onHeld = { held = it }) { chrome = it }
+            if (m.isVideo) VideoPage(m, page, active, split, bottom, video, onHeld = { held = it }, onZoom = { zoomed = it }) { chrome = it }
             else ZoomImage(m, page, active, split, bottom, onTap = { chrome = !chrome }, onZoom = { if (active) zoomed = it })
         }
         if (info) key(current.uri) { InfoPanel(current, Modifier.align(Alignment.CenterEnd).alpha(1f - dropped)) }
@@ -356,14 +358,7 @@ private fun ZoomImage(m: Media, page: Int, active: Boolean, split: Boolean, bott
     val isZoomed = scale > 1.01f
     LaunchedEffect(isZoomed, active) { if (active) onZoom(isZoomed) }
 
-    // Keeps the scaled image covering the screen on any axis where it is larger than the screen.
-    fun clamp(o: Offset, s: Float): Offset {
-        val im = image ?: return Offset.Zero
-        val fit = min(box.width.toFloat() / im.width, box.height.toFloat() / im.height)
-        val mx = max(0f, (im.width * fit * s - box.width) / 2)
-        val my = max(0f, (im.height * fit * s - box.height) / 2)
-        return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
-    }
+    fun clamp(o: Offset, s: Float) = image?.let { covering(o, s, box, IntSize(it.width, it.height)) } ?: Offset.Zero
 
     Box(
         Modifier.fillMaxSize().clipToBounds().onSizeChanged { box = it }
@@ -384,9 +379,7 @@ private fun ZoomImage(m: Media, page: Int, active: Boolean, split: Boolean, bott
                         val fingers = e.changes.count { it.pressed }
                         if (fingers >= 2 || (fingers == 1 && scale > 1.01f)) {
                             zoomAnim?.cancel()
-                            val c = e.calculateCentroid() - Offset(box.width / 2f, box.height / 2f)
-                            val s = (scale * e.calculateZoom()).coerceIn(1f, MAX_ZOOM)
-                            val t = c - (c - offset) * (s / scale) + e.calculatePan()
+                            val (s, t) = e.zoomed(scale, offset, box)
                             scale = s
                             offset = if (s <= 1.001f) Offset.Zero else clamp(t, s)
                             e.changes.forEach { if (it.positionChanged()) it.consume() }
@@ -404,6 +397,21 @@ private fun ZoomImage(m: Media, page: Int, active: Boolean, split: Boolean, bott
             )
         }
     }
+}
+
+/** [o] limited so a [picture] fitted to [box] and scaled by [s] keeps covering the screen on any axis where it is larger than the screen. */
+private fun covering(o: Offset, s: Float, box: IntSize, picture: IntSize): Offset {
+    val fit = min(box.width.toFloat() / picture.width, box.height.toFloat() / picture.height)
+    val mx = max(0f, (picture.width * fit * s - box.width) / 2)
+    val my = max(0f, (picture.height * fit * s - box.height) / 2)
+    return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
+}
+
+/** [scale] and [offset] after the fingers of this event moved over [box]. */
+private fun PointerEvent.zoomed(scale: Float, offset: Offset, box: IntSize): Pair<Float, Offset> {
+    val c = calculateCentroid() - Offset(box.width / 2f, box.height / 2f)
+    val s = (scale * calculateZoom()).coerceIn(1f, MAX_ZOOM)
+    return s to c - (c - offset) * (s / scale) + calculatePan()
 }
 
 private fun decodeFull(ctx: Context, uri: Uri, region: Rect? = null): ImageBitmap =
@@ -431,7 +439,8 @@ private fun OnBottom(bottom: BottomScreen?, page: Int, content: BottomPage?) {
 @OptIn(UnstableApi::class)
 @Composable
 private fun VideoPage(
-    m: Media, page: Int, active: Boolean, split: Boolean, bottom: BottomScreen?, pad: VideoPad, onHeld: (Boolean) -> Unit, onChrome: (Boolean) -> Unit,
+    m: Media, page: Int, active: Boolean, split: Boolean, bottom: BottomScreen?, pad: VideoPad,
+    onHeld: (Boolean) -> Unit, onZoom: (Boolean) -> Unit, onChrome: (Boolean) -> Unit,
 ) {
     val ctx = LocalContext.current
     val dual by produceState<Checked?>(null, m.uri, m.version, m.capture) { value = Checked(withContext(Dispatchers.IO) { DualLayout.of(ctx, m) }) }
@@ -505,7 +514,11 @@ private fun VideoPage(
         var jump by remember { mutableStateOf<Jump?>(null) }
         LaunchedEffect(jump) { if (jump != null) { delay(JUMP_HINT_MS); jump = null } }
         val barZone = with(LocalDensity.current) { CONTROL_BAR.toPx() }
-        Box(Modifier.fillMaxSize().pointerInput(player) {
+        var scale by remember(splitHere) { mutableFloatStateOf(1f) }
+        var offset by remember(splitHere) { mutableStateOf(Offset.Zero) }
+        val isZoomed by remember(splitHere) { derivedStateOf { scale > 1.01f } }
+        LaunchedEffect(isZoomed) { onZoom(isZoomed) }
+        Box(Modifier.fillMaxSize().clipToBounds().pointerInput(player) {
             var resume = false
             videoGestures(
                 skip = { controlsShown && it.y > size.height - barZone },
@@ -520,6 +533,24 @@ private fun VideoPage(
                     jump = Jump(side, (jump?.takeIf { it.side == side }?.count ?: 0) + 1)
                 },
             )
+        }.pointerInput(player, splitHere) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (controlsShown && down.position.y > size.height - barZone) return@awaitEachGesture
+                var moved = Offset.Zero
+                do {
+                    val e = awaitPointerEvent()
+                    moved += e.calculatePan()
+                    val fingers = e.changes.count { it.pressed }
+                    if (e.changes.none { it.isConsumed } && (fingers >= 2 || (fingers == 1 && isZoomed && moved.getDistance() > viewConfiguration.touchSlop))) {
+                        val picture = layout?.top?.let { IntSize(it.width(), it.height()) } ?: controls!!.frame().let { IntSize(it.width, it.height) }
+                        val (s, t) = e.zoomed(scale, offset, size)
+                        scale = s
+                        offset = covering(t, s, size, picture)
+                        e.changes.forEach { it.consume() }
+                    }
+                } while (e.changes.any { it.pressed })
+            }
         }) {
         if (splitHere) {
             val renderer = remember(player) { SplitRenderer(layout!!) }
@@ -530,11 +561,15 @@ private fun VideoPage(
             }
             OnBottom(bottom, page, remember(stills, renderer) { stills?.let { BottomPage(it.second, renderer) } })
             Box(Modifier.fillMaxSize()) {
-                top?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                AndroidView({ regionView(it, renderer, renderer.layout.top) }, Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }) {
+                    top?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                    AndroidView({ regionView(it, renderer, renderer.layout.top) }, Modifier.fillMaxSize())
+                }
                 AndroidView({ (LayoutInflater.from(it).inflate(R.layout.controls_player, null) as PlayerView).controls() }, Modifier.fillMaxSize(), onRelease = { it.player = null })
             }
-        } else AndroidView({ PlayerView(it).controls() }, Modifier.fillMaxSize(), onRelease = { it.player = null })
+        } else AndroidView({ PlayerView(it).controls() }, Modifier.fillMaxSize(), onRelease = { it.player = null }) {
+            it.frame().run { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
+        }
             if (fast) Hint(stringResource(R.string.double_speed), Modifier.align(Alignment.TopCenter).padding(top = 72.dp))
             jump?.let { j ->
                 Hint(stringResource(if (j.side < 0) R.string.jump_back else R.string.jump_forward, j.count * 10), Modifier.align(if (j.side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 96.dp))
@@ -542,6 +577,9 @@ private fun VideoPage(
         }
     }
 }
+
+/** The part of the player view that shows the video, without the controls. */
+private fun PlayerView.frame() = findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
 
 /** What the controller drives on the playing video: the left stick's tilt and play or pause. */
 private class VideoPad {
