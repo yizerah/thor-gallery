@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.Surface
@@ -147,8 +148,9 @@ class BottomScreen(private val activity: Activity) {
     /** Whether there is another screen to put the bottom half on. */
     val available get() = otherDisplay() != null
 
-    private fun otherDisplay() = app.getSystemService(DisplayManager::class.java)
-        .getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull { it.displayId != activity.display?.displayId }
+    /** A secure display only: an ordinary app can add displays to this list, but not secure ones. */
+    private fun otherDisplay() = app.getSystemService(DisplayManager::class.java).getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+        .firstOrNull { it.displayId != activity.display?.displayId && it.flags and Display.FLAG_SECURE != 0 }
 
     private fun inView() = pages.keys.any { abs(it - position) < 1f }
 
