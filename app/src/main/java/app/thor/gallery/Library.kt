@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.os.storage.StorageManager
 import android.provider.MediaStore
@@ -73,6 +74,10 @@ class AlbumPrefs private constructor(private val prefs: SharedPreferences) {
 
 /** File work done with all-files access; MediaProvider follows these changes through the storage it serves. */
 object FileOps {
+    /** Ends the name of the file that says where the original beside it belongs. */
+    private const val PATH = ".path"
+    private var restored = false
+
     fun albumKey(volume: String, rel: String) = "$volume:$rel"
 
     fun dirOf(ctx: Context, key: String): File? {
@@ -135,7 +140,7 @@ object FileOps {
     fun placeEdit(ctx: Context, src: File, made: File, overwrite: Boolean): File? {
         val dst = if (overwrite) src else free(src.parentFile ?: return null, src.name)
         val time = src.lastModified()
-        val ok = if (overwrite) replace(dst, made, ctx.cacheDir) else copy(made, dst).also { if (!it) dst.delete() }
+        val ok = if (overwrite) replace(ctx, dst, made) else copy(made, dst).also { if (!it) dst.delete() }
         made.delete()
         if (overwrite || ok) {
             dst.setLastModified(time)
@@ -144,14 +149,42 @@ object FileOps {
         return dst.takeIf { ok }
     }
 
-    /** Writes [from] over [dst] in place; a backup kept in [spare] goes back when that fails, and stays there if even that fails. */
-    private fun replace(dst: File, from: File, spare: File): Boolean {
-        val backup = runCatching { File.createTempFile("original", "." + dst.extension, spare) }.getOrNull() ?: return false
-        if (!copy(dst, backup)) { backup.delete(); return false }
+    /** Writes [from] over [dst] in place, which keeps its MediaStore row. The original waits in [unfinished] until that is done. */
+    private fun replace(ctx: Context, dst: File, from: File): Boolean {
+        restore(ctx)
+        val original = runCatching { File.createTempFile("original", null, unfinished(ctx)) }.getOrNull() ?: return false
+        val path = File(original.path + PATH)
+        fun forget() { path.delete(); original.delete() }
+        val kept = copy(dst, original) && runCatching { path.outputStream().use { it.write(dst.path.toByteArray()); it.fd.sync() } }.isSuccess
+        if (!kept) { forget(); return false }
+        original.setLastModified(dst.lastModified())
         val ok = copy(from, dst)
-        if (ok || copy(backup, dst)) backup.delete()
+        if (ok || copy(original, dst)) forget()
         return ok
     }
+
+    /** Puts back the originals of overwrites that never finished; runs once, before this process starts any of its own. */
+    @Synchronized
+    fun restore(ctx: Context) {
+        if (restored || !Environment.isExternalStorageManager()) return
+        restored = true
+        val (paths, rest) = unfinished(ctx).listFiles().orEmpty().partition { it.name.endsWith(PATH) }
+        (rest - paths.map { File(it.path.removeSuffix(PATH)) }.toSet()).forEach { it.delete() }
+        for (path in paths) {
+            val original = File(path.path.removeSuffix(PATH))
+            val dst = File(path.readText())
+            // empty when it stopped before touching the file
+            if (dst.path.isNotEmpty()) {
+                if (dst.parentFile?.exists() != true || !copy(original, dst)) continue
+                dst.setLastModified(original.lastModified())
+                scan(ctx, listOf(dst.path))
+            }
+            path.delete()
+            original.delete()
+        }
+    }
+
+    private fun unfinished(ctx: Context) = File(ctx.noBackupFilesDir, "unfinished").apply { mkdirs() }
 
     private fun copy(from: File, to: File) = runCatching { from.inputStream().use { i -> to.outputStream().use { o -> i.copyTo(o); o.fd.sync() } } }.isSuccess
 

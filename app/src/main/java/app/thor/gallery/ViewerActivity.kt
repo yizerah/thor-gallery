@@ -17,7 +17,10 @@ class ViewerActivity : PadActivity() {
         setContent {
             GalleryTheme {
                 val media by produceState<Media?>(null) {
-                    value = withContext(Dispatchers.IO) { MediaRepo.fromUri(this@ViewerActivity, uri, type) }
+                    value = withContext(Dispatchers.IO) {
+                        FileOps.restore(this@ViewerActivity)
+                        MediaRepo.fromUri(this@ViewerActivity, uri, type)
+                    }
                 }
                 media?.let { Viewer(listOf(it), 0, prefs) { finish() } }
             }

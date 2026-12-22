@@ -87,7 +87,10 @@ class MainActivity : PadActivity() {
         reload?.cancel()
         reload = lifecycleScope.launch {
             delay(delayMs)
-            val (items, trashed) = withContext(Dispatchers.IO) { MediaRepo.load(this@MainActivity) to MediaRepo.loadTrash(this@MainActivity) }
+            val (items, trashed) = withContext(Dispatchers.IO) {
+                FileOps.restore(this@MainActivity)
+                MediaRepo.load(this@MainActivity) to MediaRepo.loadTrash(this@MainActivity)
+            }
             all = items
             trash = trashed
             val (tagged, taggedTrash) = withContext(Dispatchers.IO) {
