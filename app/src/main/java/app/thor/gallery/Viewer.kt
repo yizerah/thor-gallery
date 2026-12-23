@@ -760,9 +760,13 @@ private fun Field(label: String, value: String) = Field(label) { Value(value) }
 private fun AppField(label: String, pkg: String?, game: Game? = null) = Field(label) {
     if (pkg == null) Value(stringResource(R.string.unknown))
     else {
-        if (game != null) Value(game.title)
+        val icon = Modifier.padding(end = 6.dp).size(20.dp)
+        if (game != null) Row {
+            AppIcon(pkg, icon.alpha(0f))
+            Value(game.title)
+        }
         Row {
-            AppIcon(pkg, Modifier.padding(end = 6.dp).size(20.dp))
+            AppIcon(pkg, icon)
             Value(appLabel(LocalContext.current, pkg))
         }
     }
