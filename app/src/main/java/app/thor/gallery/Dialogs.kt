@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
@@ -250,15 +252,26 @@ fun DeletePanel(items: List<Media>, forever: Boolean, onConfirm: () -> Unit) {
     )
 }
 
-/** Picks one of the album's photos as its cover; [onPick] null goes back to the newest photo, or to the icon of an app. */
+/**
+ * Picks the cover of [album] from [all] photos, or from those of the album chosen at the top.
+ * [onPick] null goes back to the newest photo, or to the icon of an app.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CoverPanel(album: Album, current: Media?, onPick: (Media?) -> Unit) {
+fun CoverPanel(album: Album, all: List<Media>, albums: List<Album>, current: Media?, onPick: (Media?) -> Unit) {
+    val filters = (listOf(album) + albums).distinctBy { it.key }.filter { it.items.isNotEmpty() }
+    var filter by remember { mutableStateOf<String?>(null) }
+    val grid = remember(filter) { LazyGridState() }
     Panel(420.dp, stringResource(R.string.set_cover_title, album.name)) {
+        LazyRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { FilterChip(filter == null, { filter = null }, { Text(stringResource(R.string.all_photos)) }) }
+            items(filters, key = { it.key }) { a -> FilterChip(filter == a.key, { filter = a.key }, { Text(a.name) }) }
+        }
         LazyVerticalGrid(
-            GridCells.Adaptive(96.dp), Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(4.dp),
+            GridCells.Adaptive(96.dp), Modifier.weight(1f), grid, horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            gridItems(album.items, key = { it.uri.toString() }) { m ->
+            gridItems(filters.firstOrNull { it.key == filter }?.items ?: all, key = { it.uri.toString() }) { m ->
                 Box(
                     Modifier.aspectRatio(1f).clickable { onPick(m) }
                         .then(if (m.uri == current?.uri) Modifier.border(3.dp, MaterialTheme.colorScheme.primary) else Modifier),

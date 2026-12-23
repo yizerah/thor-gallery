@@ -195,9 +195,12 @@ fun GalleryScreen(
     val chosen = shown.filter { sel?.contains(it.uri) == true }
     val request = rememberMediaRequest()
     fun ask(pi: PendingIntent, then: () -> Unit = {}) = request(pi) { sel = null; then() }
-    fun chosenCover(a: Album) = prefs.covers[a.key]?.let { u -> a.items.firstOrNull { it.uri.toString() == u } }
-    fun coverOf(a: Album) = chosenCover(a) ?: a.items.firstOrNull()
-    fun iconOf(a: Album) = if (a.key.startsWith(APP_KEY) && chosenCover(a) == null) a.key.removePrefix(APP_KEY) else null
+    val covers = remember(items, prefs.covers) {
+        val byUri = items.orEmpty().associateBy { it.uri.toString() }
+        prefs.covers.mapValues { byUri[it.value] }
+    }
+    fun coverOf(a: Album) = covers[a.key] ?: a.items.firstOrNull()
+    fun iconOf(a: Album) = if (a.key.startsWith(APP_KEY) && covers[a.key] == null) a.key.removePrefix(APP_KEY) else null
     fun toTrash(list: List<Media>, on: Boolean, then: () -> Unit = {}) = ask(MediaStore.createTrashRequest(ctx.contentResolver, list.map { it.uri }, on), then)
     fun deleteForever(list: List<Media>) = ask(MediaStore.createDeleteRequest(ctx.contentResolver, list.map { it.uri }))
     fun transfer(list: List<Media>, key: String, move: Boolean) = scope.launch {
@@ -442,9 +445,9 @@ fun GalleryScreen(
                         dismiss,
                     )
                     is Pop.AlbumMenu -> {
-                        val cover = MenuItem(stringResource(R.string.cover), Icons.Outlined.Image) { pop = Pop.Cover(p.album, p.spot) }.takeIf { p.album.items.isNotEmpty() }
-                        val groups = if (p.album.key.startsWith(APP_KEY)) listOf(listOfNotNull(cover)) else listOf(
-                            listOfNotNull(
+                        val cover = MenuItem(stringResource(R.string.cover), Icons.Outlined.Image) { pop = Pop.Cover(p.album, p.spot) }
+                        val groups = if (p.album.key.startsWith(APP_KEY)) listOf(listOf(cover)) else listOf(
+                            listOf(
                                 MenuItem(stringResource(R.string.rename), Icons.Outlined.Edit) { pop = Pop.Rename(p.album, p.spot) },
                                 MenuItem(stringResource(if (p.hidden) R.string.unhide else R.string.hide), if (p.hidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff) {
                                     prefs.setHidden(p.album.key, !p.hidden)
@@ -480,7 +483,7 @@ fun GalleryScreen(
                             }
                         }
                     }
-                    is Pop.Cover -> CoverPanel(p.album, coverOf(p.album).takeIf { iconOf(p.album) == null }) { m -> dismiss(); prefs.setCover(p.album.key, m?.uri) }
+                    is Pop.Cover -> CoverPanel(p.album, allItems, albums, coverOf(p.album).takeIf { iconOf(p.album) == null }) { m -> dismiss(); prefs.setCover(p.album.key, m?.uri) }
                     is Pop.Discard -> DeletePanel(p.items, p.forever) { dismiss(); if (p.forever) deleteForever(p.items) else toTrash(p.items, true) }
                     is Pop.Delete -> ConfirmPanel(
                         if (p.album.items.isEmpty()) stringResource(R.string.delete_empty_album_text)
