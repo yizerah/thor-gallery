@@ -253,7 +253,7 @@ fun DeletePanel(items: List<Media>, forever: Boolean, onConfirm: () -> Unit) {
 }
 
 /**
- * Picks the cover of [album] from [all] photos, or from those of the album chosen at the top.
+ * Picks the cover of [album] from [all] photos, or from those of the album chosen above them.
  * [onPick] null goes back to the newest photo, or to the icon of an app.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -263,7 +263,8 @@ fun CoverPanel(album: Album, all: List<Media>, albums: List<Album>, current: Med
     var filter by remember { mutableStateOf<String?>(null) }
     val grid = remember(filter) { LazyGridState() }
     Panel(420.dp, stringResource(R.string.set_cover_title, album.name)) {
-        LazyRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillButton(stringResource(if (album.key.startsWith(APP_KEY)) R.string.cover_default_app else R.string.cover_default), Modifier.fillMaxWidth()) { onPick(null) }
+        LazyRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { FilterChip(filter == null, { filter = null }, { Text(stringResource(R.string.all_photos)) }) }
             items(filters, key = { it.key }) { a -> FilterChip(filter == a.key, { filter = a.key }, { Text(a.name) }) }
         }
@@ -278,7 +279,6 @@ fun CoverPanel(album: Album, all: List<Media>, albums: List<Album>, current: Med
                 ) { Thumb(m, 256, Modifier.fillMaxSize()) }
             }
         }
-        PillButton(stringResource(if (album.key.startsWith(APP_KEY)) R.string.cover_default_app else R.string.cover_default), Modifier.fillMaxWidth().padding(top = 12.dp)) { onPick(null) }
     }
 }
 
