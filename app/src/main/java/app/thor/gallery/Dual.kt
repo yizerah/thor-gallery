@@ -167,16 +167,22 @@ class BottomScreen(private val activity: Activity) {
         val s = open() ?: return
         for ((page, content) in pages) {
             val v = views.getOrPut(page) { pageView(s.context, content).also { s.addView(it) } }
-            v.translationX = (page - position) * s.width
             if (abs(page - position) >= 1f) v.reset()
         }
+        slide()
+    }
+
+    /** Puts each page where the pager has it, which takes the window's width. */
+    private fun slide() {
+        val s = stage ?: return
+        for ((page, v) in views) v.translationX = (page - position) * s.width
     }
 
     private fun open(): FrameLayout? {
         handler.removeCallbacks(dismiss)
         shown?.let { it.window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE); return stage }
         val p = Presentation(app, otherDisplay() ?: return null)
-        val s = FrameLayout(p.context).apply { addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> handler.post { refresh() } } }
+        val s = FrameLayout(p.context).apply { addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> slide() } }
         p.window?.run {
             addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             setFormat(PixelFormat.TRANSLUCENT)
