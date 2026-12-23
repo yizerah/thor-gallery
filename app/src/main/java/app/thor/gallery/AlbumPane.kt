@@ -140,7 +140,7 @@ fun isNewRow(entry: String) = entry == NEW
 /**
  * Album, app or game list, switched at the top when there are captures with records. [apps] and [games] are capture groups, newest first.
  * One or two columns: all photos, albums in the user's order, trash, new album, then hidden albums behind "···".
- * A horizontal swipe switches columns. On an album, holding still opens its menu; dragging on from there closes it and reorders.
+ * A horizontal swipe switches columns. On an album or app, holding still opens its menu; dragging an album on from there closes it and reorders.
  * Where [app] gives a package, the tile shows that app's icon instead of the [cover].
  * [onMenu] gets the held tile's place and [onMenuClose] says whether that menu was still up. [onMenu] null (picking for another app) leaves only selection.
  */
@@ -162,6 +162,7 @@ fun AlbumPane(
     val onColsNow by rememberUpdatedState(onCols)
     val albumsNow by rememberUpdatedState(albums)
     val hiddenNow by rememberUpdatedState(hidden)
+    val appsNow by rememberUpdatedState(apps)
     val onMenuNow by rememberUpdatedState(onMenu)
     val onMenuCloseNow by rememberUpdatedState(onMenuClose)
     val onReorderNow by rememberUpdatedState(onReorder)
@@ -187,17 +188,17 @@ fun AlbumPane(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val slop = viewConfiguration.touchSlop
-                    val held = heldStill(down)
+                    val still = heldStill(down)
                     val menu = onMenuNow
-                    if (!held || menu == null) return@awaitEachGesture
+                    if (!still || menu == null) return@awaitEachGesture
                     val hit = keyAt(down.position) ?: return@awaitEachGesture
                     val key = hit.key as? String ?: return@awaitEachGesture
                     val album = albumsNow.firstOrNull { it.key == key }
                     val hiddenAlbum = hiddenNow.firstOrNull { HIDDEN_ITEM + it.key == key }
-                    if (album == null && hiddenAlbum == null) return@awaitEachGesture
+                    val held = album ?: hiddenAlbum ?: appsNow.firstOrNull { it.key == key } ?: return@awaitEachGesture
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (album != null) { grab = down.position - hit.offset.toOffset(); pointer = down.position }
-                    menu(album ?: hiddenAlbum!!, album == null, grid.placeOf(state.origin, hit))
+                    menu(held, hiddenAlbum != null, grid.placeOf(state.origin, hit))
                     var moved = false
                     while (true) {
                         val e = awaitPointerEvent(PointerEventPass.Initial)

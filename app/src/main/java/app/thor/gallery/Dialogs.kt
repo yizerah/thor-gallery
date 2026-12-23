@@ -250,7 +250,7 @@ fun DeletePanel(items: List<Media>, forever: Boolean, onConfirm: () -> Unit) {
     )
 }
 
-/** Picks one of the album's photos as its cover; [onPick] null goes back to the newest photo. */
+/** Picks one of the album's photos as its cover; [onPick] null goes back to the newest photo, or to the icon of an app. */
 @Composable
 fun CoverPanel(album: Album, current: Media?, onPick: (Media?) -> Unit) {
     Panel(420.dp, stringResource(R.string.set_cover_title, album.name)) {
@@ -265,7 +265,7 @@ fun CoverPanel(album: Album, current: Media?, onPick: (Media?) -> Unit) {
                 ) { Thumb(m, 256, Modifier.fillMaxSize()) }
             }
         }
-        PillButton(stringResource(R.string.cover_default), Modifier.fillMaxWidth().padding(top = 12.dp)) { onPick(null) }
+        PillButton(stringResource(if (album.key.startsWith(APP_KEY)) R.string.cover_default_app else R.string.cover_default), Modifier.fillMaxWidth().padding(top = 12.dp)) { onPick(null) }
     }
 }
 

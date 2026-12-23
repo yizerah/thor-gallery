@@ -289,7 +289,7 @@ fun GalleryScreen(
         fun cell() = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at }?.let { grid.placeOf(gridAt, it) }
         fun firstCell() = grid.layoutInfo.visibleItemsInfo.firstOrNull()?.let { grid.placeOf(gridAt, it) }
         val entry = pane.keyOf(selected, hidden)
-        val focusedAlbum = (albums + hidden).firstOrNull { pane.row == null && it.key == albumKeyOf(entry) }
+        fun focused(among: List<Album>) = among.firstOrNull { pane.row == null && it.key == albumKeyOf(entry) }
         when (code) {
             in DPAD -> if (at != null) moveGrid(at, code) else if (sel != null) enterGrid() else movePane(code)
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> if (sel == null && pane.grouped) {
@@ -331,12 +331,12 @@ fun GalleryScreen(
             KeyEvent.KEYCODE_BUTTON_Y -> if (onPick == null) {
                 if (sel != null) { if (chosen.isNotEmpty()) (cell() ?: firstCell())?.let { pop = Pop.Picked(chosen, Spot(it)) } }
                 else if (at != null) cell()?.let { photoMenu(at, it) }
-                else focusedAlbum?.let { a -> pane.placeOf(entry)?.let { albumMenu(a, a in hidden, it) } }
+                else focused(albums + hidden + apps)?.let { a -> pane.placeOf(entry)?.let { albumMenu(a, a in hidden, it) } }
             }
             KeyEvent.KEYCODE_BUTTON_X -> if (onPick == null) {
                 if (sel != null) { if (chosen.isNotEmpty()) (cell() ?: firstCell())?.let { pop = Pop.Discard(chosen, inTrash, Spot(it)) } }
                 else if (at != null) cell()?.let { pop = Pop.Discard(listOf(shown[at]), inTrash, Spot(it)) }
-                else focusedAlbum?.let { a -> pane.placeOf(entry)?.let { pop = Pop.Delete(a, albumSpot(a, it)) } }
+                else focused(albums + hidden)?.let { a -> pane.placeOf(entry)?.let { pop = Pop.Delete(a, albumSpot(a, it)) } }
             }
         }
         true
@@ -441,20 +441,21 @@ fun GalleryScreen(
                         ),
                         dismiss,
                     )
-                    is Pop.AlbumMenu -> MenuPanel(
-                        listOf(
+                    is Pop.AlbumMenu -> {
+                        val cover = MenuItem(stringResource(R.string.cover), Icons.Outlined.Image) { pop = Pop.Cover(p.album, p.spot) }.takeIf { p.album.items.isNotEmpty() }
+                        val groups = if (p.album.key.startsWith(APP_KEY)) listOf(listOfNotNull(cover)) else listOf(
                             listOfNotNull(
                                 MenuItem(stringResource(R.string.rename), Icons.Outlined.Edit) { pop = Pop.Rename(p.album, p.spot) },
                                 MenuItem(stringResource(if (p.hidden) R.string.unhide else R.string.hide), if (p.hidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff) {
                                     prefs.setHidden(p.album.key, !p.hidden)
                                 },
-                                MenuItem(stringResource(R.string.cover), Icons.Outlined.Image) { pop = Pop.Cover(p.album, p.spot) }.takeIf { p.album.items.isNotEmpty() },
+                                cover,
                             ),
                             listOf(MenuItem(stringResource(R.string.properties), Icons.Outlined.Info) { pop = Pop.Props(p.album, p.spot) }),
                             listOf(MenuItem(stringResource(R.string.delete), Icons.Outlined.Delete, danger = true) { pop = Pop.Delete(p.album, p.spot) }),
-                        ),
-                        dismiss,
-                    )
+                        )
+                        MenuPanel(groups, dismiss)
+                    }
                     is Pop.Rename -> NamePanel(stringResource(R.string.rename), p.album.name, stringResource(R.string.capture_warning).takeIf { isCaptureFolder(p.album.key) }) { name ->
                         dismiss()
                         scope.launch {
@@ -479,7 +480,7 @@ fun GalleryScreen(
                             }
                         }
                     }
-                    is Pop.Cover -> CoverPanel(p.album, coverOf(p.album)) { m -> dismiss(); prefs.setCover(p.album.key, m?.uri) }
+                    is Pop.Cover -> CoverPanel(p.album, coverOf(p.album).takeIf { iconOf(p.album) == null }) { m -> dismiss(); prefs.setCover(p.album.key, m?.uri) }
                     is Pop.Discard -> DeletePanel(p.items, p.forever) { dismiss(); if (p.forever) deleteForever(p.items) else toTrash(p.items, true) }
                     is Pop.Delete -> ConfirmPanel(
                         if (p.album.items.isEmpty()) stringResource(R.string.delete_empty_album_text)

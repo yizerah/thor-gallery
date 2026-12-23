@@ -11,6 +11,7 @@
     <string name="count">Items</string>
     <string name="set_cover_title">Cover for %1$s</string>
     <string name="cover_default">Default (newest photo)</string>
+    <string name="cover_default_app">Default (app icon)</string>
     <string name="erase_photo_text">This photo will be\npermanently deleted.\n\nThis can\'t be undone.</string>
     <string name="erase_video_text">This video will be\npermanently deleted.\n\nThis can\'t be undone.</string>
     <string name="delete_photo">Delete photo</string>

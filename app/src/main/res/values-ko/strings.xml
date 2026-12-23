@@ -10,6 +10,7 @@
     <string name="count">개수</string>
     <string name="set_cover_title">%1$s 대표 이미지</string>
     <string name="cover_default">기본값(최신 사진)</string>
+    <string name="cover_default_app">기본값(앱 아이콘)</string>
     <string name="erase_photo_text">이 사진을 완전히 지워요.\n\n되살릴 수 없어요.</string>
     <string name="erase_video_text">이 동영상을 완전히 지워요.\n\n되살릴 수 없어요.</string>
     <string name="delete_photo">사진 삭제</string>
