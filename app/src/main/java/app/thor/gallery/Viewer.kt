@@ -469,7 +469,8 @@ private fun VideoPage(
         }
     } else {
         val player = remember(m.uri) {
-            ExoPlayer.Builder(ctx).setAudioAttributes(AudioAttributes.DEFAULT, true).setHandleAudioBecomingNoisy(true).build().apply {
+            ExoPlayer.Builder(ctx).setAudioAttributes(AudioAttributes.DEFAULT, true).setHandleAudioBecomingNoisy(true)
+                .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF).build().apply {
                 setMediaItem(MediaItem.fromUri(m.uri))
                 prepare()
                 playWhenReady = true

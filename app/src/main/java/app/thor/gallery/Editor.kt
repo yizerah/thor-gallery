@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -486,7 +487,7 @@ private fun writePhoto(m: Media, bmp: Bitmap, r: Rect, scale: Float, out: File):
 @Composable
 private fun VideoTrim(m: Media, onClose: () -> Unit, onSave: (Output, IntRect) -> Unit) {
     val ctx = LocalContext.current
-    val player = remember(m.uri) { ExoPlayer.Builder(ctx).build().apply { setMediaItem(MediaItem.fromUri(m.uri)); prepare() } }
+    val player = remember(m.uri) { ExoPlayer.Builder(ctx).setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF).build().apply { setMediaItem(MediaItem.fromUri(m.uri)); prepare() } }
     val dual by produceState<DualLayout?>(null, m.uri, m.capture) { value = withContext(Dispatchers.IO) { DualLayout.of(ctx, m) } }
     var area by remember { mutableStateOf<android.graphics.Rect?>(null) }
     DisposableEffect(player) { onDispose { player.release() } }
