@@ -730,12 +730,12 @@ private fun InfoPanel(m: Media, modifier: Modifier) {
                 if (w > 0 && h > 0) Field(stringResource(R.string.resolution), "$w × $h$rate")
                 if (m.isVideo && m.durationMs > 0) Field(stringResource(R.string.length), formatDuration(m.durationMs))
                 Field(stringResource(R.string.format), m.mime)
-                m.owner?.let { Field(stringResource(R.string.saved_by), appLabel(ctx, it)) }
+                m.owner?.let { AppField(stringResource(R.string.saved_by), it) }
                 m.capture?.let { c ->
                     val onlyTop = c.only == "top" || "_top" in m.name
                     val onlyBottom = c.only == "bottom" || "_bottom" in m.name
-                    if (!onlyBottom) Field(stringResource(R.string.shot_top), shotOn(ctx, c.top, c.topGame))
-                    if (!onlyTop) Field(stringResource(R.string.shot_bottom), shotOn(ctx, c.bottom, c.bottomGame))
+                    if (!onlyBottom) AppField(stringResource(R.string.shot_top), c.top, c.topGame)
+                    if (!onlyTop) AppField(stringResource(R.string.shot_bottom), c.bottom, c.bottomGame)
                 }
             }
         }
@@ -743,20 +743,32 @@ private fun InfoPanel(m: Media, modifier: Modifier) {
 }
 
 @Composable
-private fun Field(label: String, value: String) {
+private fun Field(label: String, content: @Composable () -> Unit) {
     Column(Modifier.padding(vertical = 6.dp)) {
         Text(label, color = Color(0xFF9A9A9A), fontSize = 12.sp)
-        Text(value, color = Color.White, fontSize = 14.sp)
+        content()
+    }
+}
+
+@Composable
+private fun Value(text: String) = Text(text, color = Color.White, fontSize = 14.sp)
+
+@Composable
+private fun Field(label: String, value: String) = Field(label) { Value(value) }
+
+@Composable
+private fun AppField(label: String, pkg: String?, game: Game? = null) = Field(label) {
+    if (pkg == null) Value(stringResource(R.string.unknown))
+    else {
+        if (game != null) Value(game.title)
+        Row {
+            AppIcon(pkg, Modifier.padding(end = 6.dp).size(20.dp))
+            Value(appLabel(LocalContext.current, pkg))
+        }
     }
 }
 
 private fun appLabel(ctx: Context, pkg: String): String = appName(ctx, pkg).let { if (it == pkg) pkg else "$it ($pkg)" }
-
-private fun shotOn(ctx: Context, pkg: String?, game: Game?): String = when {
-    pkg == null -> ctx.getString(R.string.unknown)
-    game == null -> appLabel(ctx, pkg)
-    else -> "${game.title}\n${appLabel(ctx, pkg)}"
-}
 
 fun imageBounds(ctx: Context, m: Media): Pair<Int, Int> = runCatching {
     val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }

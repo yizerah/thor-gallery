@@ -28,11 +28,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 
-/** MediaProvider's own cached thumbnails, two sizes, kept in a memory LRU. */
+private const val ICON_PX = 256
+
+/** MediaProvider's own cached thumbnails, two sizes, and app icons, kept in a memory LRU. */
 object Thumbs {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val io = Dispatchers.IO.limitedParallelism(4)
@@ -52,6 +55,22 @@ object Thumbs {
             runCatching { ctx.contentResolver.loadThumbnail(m.uri, Size(size, size), null) }.getOrNull()
         }?.also { cache.put(key(m, px), it) }
     }
+
+    fun cachedIcon(pkg: String): Result<Bitmap>? = cache.get(pkg)?.let { Result.success(it) }
+
+    /** Fails when [pkg] is not installed. */
+    suspend fun icon(ctx: Context, pkg: String): Result<Bitmap> = cachedIcon(pkg) ?: withContext(io) {
+        runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(ICON_PX, ICON_PX) }
+    }.onSuccess { cache.put(pkg, it) }
+}
+
+/** The icon of [pkg], or [missing] when it is not installed. */
+@Composable
+fun AppIcon(pkg: String, modifier: Modifier, missing: @Composable () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val icon by produceState(Thumbs.cachedIcon(pkg), pkg) { value = Thumbs.icon(ctx, pkg) }
+    if (icon?.isFailure == true) missing()
+    else Box(modifier) { icon?.getOrNull()?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) } }
 }
 
 @Composable

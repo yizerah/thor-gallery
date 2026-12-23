@@ -141,11 +141,12 @@ fun isNewRow(entry: String) = entry == NEW
  * Album, app or game list, switched at the top when there are captures with records. [apps] and [games] are capture groups, newest first.
  * One or two columns: all photos, albums in the user's order, trash, new album, then hidden albums behind "···".
  * A horizontal swipe switches columns. On an album, holding still opens its menu; dragging on from there closes it and reorders.
+ * Where [app] gives a package, the tile shows that app's icon instead of the [cover].
  * [onMenu] gets the held tile's place and [onMenuClose] says whether that menu was still up. [onMenu] null (picking for another app) leaves only selection.
  */
 @Composable
 fun AlbumPane(
-    state: PaneState, all: List<Media>, albums: List<Album>, hidden: List<Album>, apps: List<Album>, games: List<Album>, cover: (Album) -> Media?, trashCount: Int?, selected: String?,
+    state: PaneState, all: List<Media>, albums: List<Album>, hidden: List<Album>, apps: List<Album>, games: List<Album>, cover: (Album) -> Media?, app: (Album) -> String?, trashCount: Int?, selected: String?,
     cols: Int, onCols: (Int) -> Unit, onSelect: (String?) -> Unit,
     onNew: (IntRect) -> Unit, onMenu: ((Album, Boolean, IntRect) -> Unit)?, onMenuClose: () -> Boolean, onReorder: (List<String>) -> Unit,
 ) {
@@ -239,13 +240,14 @@ fun AlbumPane(
                     val album = albumKeyOf(key)
                     val lifted = key == dragKey
                     AlbumTile(
-                        a.name, a.items.size, if (state.tab == Group.ALBUM) cover(a) else a.items.first(), selected == album,
+                        a.name, a.items.size, cover(a), selected == album,
                         if (key.startsWith(HIDDEN_ITEM)) Modifier.alpha(0.6f) else Modifier.zIndex(if (lifted) 1f else 0f).graphicsLayer {
                             if (!lifted) return@graphicsLayer
                             val at = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset?.toOffset() ?: return@graphicsLayer
                             translationX = pointer.x - grab.x - at.x; translationY = pointer.y - grab.y - at.y
                             scaleX = 1.05f; scaleY = 1.05f
                         },
+                        app = app(a),
                     ) { onSelect(album) }
                 }
             }
@@ -282,7 +284,7 @@ private fun TextRow(text: String, focused: Boolean, onClick: (IntRect) -> Unit) 
 @Composable
 fun AlbumTile(
     title: String, count: Int, cover: Media?, selected: Boolean, modifier: Modifier = Modifier,
-    icon: ImageVector? = null, px: Int = 256, onClick: () -> Unit,
+    icon: ImageVector? = null, app: String? = null, px: Int = 256, onClick: () -> Unit,
 ) {
     Column(modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 6.dp)) {
         val shape = RoundedCornerShape(12.dp)
@@ -290,7 +292,9 @@ fun AlbumTile(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(CellBg)
                 .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier),
         ) {
-            if (cover != null) Thumb(cover, px, Modifier.fillMaxSize(), badge = false)
+            val photo = @Composable { if (cover != null) Thumb(cover, px, Modifier.fillMaxSize(), badge = false) }
+            if (app != null) AppIcon(app, Modifier.align(Alignment.Center).fillMaxSize(0.65f), photo)
+            else if (cover != null) photo()
             else if (icon != null) Icon(icon, null, Modifier.align(Alignment.Center).size(48.dp), tint = Dim)
             Text(
                 "$count", Modifier.padding(6.dp).background(Color.White, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp),

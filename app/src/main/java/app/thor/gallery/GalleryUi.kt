@@ -195,7 +195,9 @@ fun GalleryScreen(
     val chosen = shown.filter { sel?.contains(it.uri) == true }
     val request = rememberMediaRequest()
     fun ask(pi: PendingIntent, then: () -> Unit = {}) = request(pi) { sel = null; then() }
-    fun coverOf(a: Album) = prefs.covers[a.key]?.let { u -> a.items.firstOrNull { it.uri.toString() == u } } ?: a.items.firstOrNull()
+    fun chosenCover(a: Album) = prefs.covers[a.key]?.let { u -> a.items.firstOrNull { it.uri.toString() == u } }
+    fun coverOf(a: Album) = chosenCover(a) ?: a.items.firstOrNull()
+    fun iconOf(a: Album) = if (a.key.startsWith(APP_KEY) && chosenCover(a) == null) a.key.removePrefix(APP_KEY) else null
     fun toTrash(list: List<Media>, on: Boolean, then: () -> Unit = {}) = ask(MediaStore.createTrashRequest(ctx.contentResolver, list.map { it.uri }, on), then)
     fun deleteForever(list: List<Media>) = ask(MediaStore.createDeleteRequest(ctx.contentResolver, list.map { it.uri }))
     fun transfer(list: List<Media>, key: String, move: Boolean) = scope.launch {
@@ -224,7 +226,7 @@ fun GalleryScreen(
     fun albumSpot(a: Album, at: IntRect) = Spot(at) {
         AlbumTile(
             a.name, a.items.size, coverOf(a), selected == a.key,
-            Modifier.shadow(12.dp, RoundedCornerShape(12.dp)).background(PaneBg, RoundedCornerShape(12.dp)), px = 512, onClick = dismiss,
+            Modifier.shadow(12.dp, RoundedCornerShape(12.dp)).background(PaneBg, RoundedCornerShape(12.dp)), app = iconOf(a), px = 512, onClick = dismiss,
         )
     }
     fun photoMenu(i: Int, at: IntRect) { pop = Pop.PhotoMenu(shown[i], photoSpot(shown[i], at)) }
@@ -343,7 +345,7 @@ fun GalleryScreen(
     Box(Modifier.fillMaxSize().background(Bg)) {
         Row(Modifier.fillMaxSize()) {
             AlbumPane(
-                pane, allItems, albums, hidden, apps, games, ::coverOf, trash?.size, selected, albumCols, onAlbumCols, onSelect = { pane.row = null; selected = it },
+                pane, allItems, albums, hidden, apps, games, ::coverOf, ::iconOf, trash?.size, selected, albumCols, onAlbumCols, onSelect = { pane.row = null; selected = it },
                 onNew = { pop = Pop.NewAlbum(null, Spot(it)) },
                 onMenu = if (onPick == null) ::albumMenu else null, onMenuClose = { (pop is Pop.AlbumMenu).also { if (it) dismiss() } },
                 onReorder = { keys ->
